@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../consts/app_colors.dart';
 import '../consts/app_text.dart';
 import 'gradient_header.dart';
@@ -37,7 +38,7 @@ class PageHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: Text(title, style: AppText.onGradientTitle)),
-              if (trailing != null) trailing!,
+              ?trailing,
             ],
           ),
           if (subtitle != null)
@@ -46,10 +47,7 @@ class PageHeader extends StatelessWidget {
               child: Text(subtitle!, style: AppText.onGradientBody),
             ),
           if (bottom != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 18),
-              child: bottom!,
-            ),
+            Padding(padding: const EdgeInsets.only(top: 18), child: bottom!),
         ],
       ),
     );

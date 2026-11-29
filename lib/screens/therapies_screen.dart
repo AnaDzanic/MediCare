@@ -89,7 +89,7 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
                       ),
                       Switch(
                         value: _remindersOn,
-                        activeColor: AppColors.primary,
+                        activeThumbColor: AppColors.primary,
                         onChanged: (value) =>
                             setState(() => _remindersOn = value),
                       ),

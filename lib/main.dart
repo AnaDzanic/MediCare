@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:medicare/screens/doctor_dashboard_screen.dart';
 
 import 'consts/app_theme.dart';
-import 'screens/main_shell.dart';
 
 void main() {
   runApp(const MediCareApp());
@@ -16,7 +16,7 @@ class MediCareApp extends StatelessWidget {
       title: 'MediCare',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: const MainShell(),
+      home: const DoctorDashboardScreen(),
     );
   }
 }

@@ -1,0 +1,142 @@
+import 'package:flutter/material.dart';
+
+import '../consts/app_colors.dart';
+import '../consts/app_text.dart';
+import '../widgets/app_text_field.dart';
+import '../widgets/page_header.dart';
+import '../widgets/section_title.dart';
+import '../widgets/segmented_tabs.dart';
+
+class PrescriptionScreen extends StatefulWidget {
+  final String patientName;
+
+  const PrescriptionScreen({super.key, required this.patientName});
+
+  @override
+  State<PrescriptionScreen> createState() => _PrescriptionScreenState();
+}
+
+class _PrescriptionScreenState extends State<PrescriptionScreen> {
+  final TextEditingController _diagnosisController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _drugController = TextEditingController();
+  final TextEditingController _doseController = TextEditingController();
+
+  int _frequency = 0;
+  int _duration = 1;
+  @override
+  void dispose() {
+    _diagnosisController.dispose();
+    _noteController.dispose();
+    _drugController.dispose();
+    _doseController.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (_diagnosisController.text.trim().isEmpty ||
+        _drugController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unesite dijagnozu i naziv leka.')),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Nalaz i terapija su sačuvani u kartonu pacijenta ${widget.patientName}.',
+        ),
+      ),
+    );
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          PageHeader(
+            title: 'Nalaz i terapija',
+            subtitle: 'Pacijent: ${widget.patientName}',
+            showBack: true,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SectionTitle('Dijagnoza'),
+                AppTextField(
+                  label: 'Dijagnoza',
+                  hint: 'npr. I10 · Esencijalna hipertenzija',
+                  icon: Icons.assignment_outlined,
+                  controller: _diagnosisController,
+                ),
+                AppTextField(
+                  label: 'Beleška lekara',
+                  hint: 'Kratka beleška o pregledu',
+                  icon: Icons.edit_note_rounded,
+                  maxLines: 3,
+                  controller: _noteController,
+                ),
+                const SectionTitle('Propisana terapija'),
+                AppTextField(
+                  label: 'Naziv leka',
+                  hint: 'npr. Amlodipin',
+                  icon: Icons.medication_outlined,
+                  controller: _drugController,
+                ),
+                AppTextField(
+                  label: 'Doza',
+                  hint: 'npr. 5 mg',
+                  icon: Icons.scale_outlined,
+                  controller: _doseController,
+                ),
+                const Text('Učestalost', style: AppText.label),
+                const SizedBox(height: 8),
+                SegmentedTabs(
+                  labels: const ['1× dnevno', '2× dnevno', '3× dnevno'],
+                  selected: _frequency,
+                  onChanged: (i) => setState(() => _frequency = i),
+                ),
+                const SizedBox(height: 16),
+                const Text('Trajanje terapije', style: AppText.label),
+                const SizedBox(height: 8),
+                SegmentedTabs(
+                  labels: const ['7 dana', '14 dana', '30 dana'],
+                  selected: _duration,
+                  onChanged: (i) => setState(() => _duration = i),
+                ),
+                const SizedBox(height: 12),
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 16,
+                      color: AppColors.textMuted,
+                    ),
+                    SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Nalaz će biti vidljiv pacijentu u kartonu.',
+                        style: AppText.muted,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: _save,
+                  child: const Text('Sačuvajte nalaz i terapiju'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
