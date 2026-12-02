@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'forgot_password_screen.dart';
-import 'register_screen.dart';
 import '../data/mock_data.dart';
 import '../models/app_user.dart';
 import '../consts/app_colors.dart';
@@ -10,6 +8,11 @@ import '../widgets/app_text_field.dart';
 import '../widgets/gradient_header.dart';
 import '../widgets/logo_mark.dart';
 import '../widgets/segmented_tabs.dart';
+import 'admin_screen.dart';
+import 'doctor_dashboard_screen.dart';
+import 'forgot_password_screen.dart';
+import 'main_shell.dart';
+import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -26,7 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
     text: '12345678',
   );
 
-  int _roleIndex = 0; // 0 = pacijent, 1 = lekar, 2 = administrator
+  int _roleIndex = 0;
 
   @override
   void dispose() {
@@ -45,8 +48,15 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     final UserRole role = UserRole.values[_roleIndex];
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Prijavljeni ste kao: ${role.label}')),
+    final Widget next = role == UserRole.patient
+        ? const MainShell()
+        : (role == UserRole.doctor
+              ? const DoctorDashboardScreen()
+              : const AdminScreen());
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => next),
+      (route) => false,
     );
   }
 
