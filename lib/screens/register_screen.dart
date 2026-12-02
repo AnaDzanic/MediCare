@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:medicare/screens/main_shell.dart';
 
+import '../data/mock_data.dart';
+import '../models/app_user.dart';
+
 import '../consts/app_colors.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/page_header.dart';
@@ -42,9 +45,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Nalog je napravljen. Sada se prijavite.')),
+    if (MockData.findPatient(email) != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nalog sa ovom e-adresom već postoji.')),
+      );
+      return;
+    }
+
+    MockData.users.add(
+      AppUser(name: name, email: email.toLowerCase(), role: UserRole.patient),
     );
+    MockData.signInPatient(name, email);
+
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Nalog je napravljen.')));
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const MainShell()),
       (route) => false,

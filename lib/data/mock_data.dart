@@ -6,8 +6,10 @@ import '../models/schedule_item.dart';
 import '../models/therapy.dart';
 
 class MockData {
-  static const String patientName = 'Milena Nikolić';
-  static const String patientEmail = 'milena.nikolic@email.com';
+  static const String demoEmail = 'milena.nikolic@email.com';
+
+  static String patientName = 'Milena Nikolić';
+  static String patientEmail = demoEmail;
   static const String doctorName = 'Dr Ana Petrović';
 
   static const List<String> specialties = [
@@ -108,7 +110,7 @@ class MockData {
     ),
   ];
 
-  static final List<Appointment> appointments = [
+  static final List<Appointment> _demoAppointments = [
     const Appointment(
       doctorName: 'Dr Ana Petrović',
       title: 'Kardiološki pregled',
@@ -135,7 +137,7 @@ class MockData {
     ),
   ];
 
-  static final List<Therapy> therapies = [
+  static final List<Therapy> _demoTherapies = [
     Therapy(
       name: 'Vitamin D · 1000 IJ',
       instruction: '1 tableta · uz doručak',
@@ -150,10 +152,45 @@ class MockData {
     ),
   ];
 
-  static const List<int> weekDoses = [2, 2, 1, 2, 2, 2, 1];
+  static const List<int> _demoWeekDoses = [2, 2, 1, 2, 2, 2, 1];
   static const List<String> weekLabels = ['Č', 'P', 'S', 'N', 'P', 'U', 'S'];
 
-  static final List<RecordEntry> records = [
+  static final Map<String, List<Appointment>> _appointmentsByUser = {
+    demoEmail: _demoAppointments,
+  };
+  static final Map<String, List<Therapy>> _therapiesByUser = {
+    demoEmail: _demoTherapies,
+  };
+  static final Map<String, List<RecordEntry>> _recordsByUser = {
+    demoEmail: _demoRecords,
+  };
+
+  static List<Appointment> get appointments =>
+      _appointmentsByUser.putIfAbsent(patientEmail, () => []);
+  static List<Therapy> get therapies =>
+      _therapiesByUser.putIfAbsent(patientEmail, () => []);
+  static List<RecordEntry> get records =>
+      _recordsByUser.putIfAbsent(patientEmail, () => []);
+
+  static List<int> get weekDoses =>
+      patientEmail == demoEmail ? _demoWeekDoses : List.filled(7, 0);
+
+  static AppUser? findPatient(String email) {
+    final wanted = email.trim().toLowerCase();
+    for (final user in users) {
+      if (user.role == UserRole.patient && user.email.toLowerCase() == wanted) {
+        return user;
+      }
+    }
+    return null;
+  }
+
+  static void signInPatient(String name, String email) {
+    patientName = name;
+    patientEmail = email.trim().toLowerCase();
+  }
+
+  static final List<RecordEntry> _demoRecords = [
     const RecordEntry(
       date: '5. NOVEMBAR 2026.',
       doctorName: 'Dr Ana Petrović',

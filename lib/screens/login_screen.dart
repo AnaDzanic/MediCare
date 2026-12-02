@@ -48,11 +48,30 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     final UserRole role = UserRole.values[_roleIndex];
-    final Widget next = role == UserRole.patient
-        ? const MainShell()
-        : (role == UserRole.doctor
-              ? const DoctorDashboardScreen()
-              : const AdminScreen());
+    Widget next;
+
+    if (role == UserRole.patient) {
+      final email = _emailController.text.trim();
+      final patient = MockData.findPatient(email);
+      if (patient != null) {
+        MockData.signInPatient(patient.name, patient.email);
+      } else {
+        final localPart = email.split('@').first;
+        final name = localPart
+            .replaceAll(RegExp(r'[._-]+'), ' ')
+            .trim()
+            .split(RegExp(r'\s+'))
+            .where((part) => part.isNotEmpty)
+            .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
+            .join(' ');
+        MockData.signInPatient(name.isEmpty ? 'Novi pacijent' : name, email);
+      }
+      next = const MainShell();
+    } else if (role == UserRole.doctor) {
+      next = const DoctorDashboardScreen();
+    } else {
+      next = const AdminScreen();
+    }
 
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => next),

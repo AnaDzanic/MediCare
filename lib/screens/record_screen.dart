@@ -28,7 +28,7 @@ class RecordScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const AppCard(
+                AppCard(
                   child: Row(
                     children: [
                       AvatarCircle(name: MockData.patientName, size: 56),

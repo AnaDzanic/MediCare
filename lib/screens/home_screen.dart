@@ -43,14 +43,14 @@ class HomeScreen extends StatelessWidget {
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Text(
+                        children: [
+                          const Text(
                             'Četvrtak, 12. novembar',
                             style: AppText.onGradientBody,
                           ),
-                          SizedBox(height: 4),
+                          const SizedBox(height: 4),
                           Text(
-                            'Zdravo, Milena 👋',
+                            'Zdravo, ${MockData.patientName.split(' ').first} 👋',
                             style: AppText.onGradientTitle,
                           ),
                         ],
@@ -64,10 +64,7 @@ class HomeScreen extends StatelessWidget {
                           ),
                         );
                       },
-                      child: const AvatarCircle(
-                        name: MockData.patientName,
-                        size: 46,
-                      ),
+                      child: AvatarCircle(name: MockData.patientName, size: 46),
                     ),
                   ],
                 ),

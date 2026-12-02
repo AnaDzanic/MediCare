@@ -34,6 +34,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _save() {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    if (name.isEmpty || email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ime i e-adresa ne mogu biti prazni.')),
+      );
+      return;
+    }
+
+    MockData.signInPatient(name, email);
+    setState(() {});
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Podaci su sačuvani.')));
   }
@@ -61,7 +72,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Center(
+                Center(
                   child: AvatarCircle(name: MockData.patientName, size: 84),
                 ),
                 const SizedBox(height: 24),
