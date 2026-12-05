@@ -176,9 +176,13 @@ class MockData {
       patientEmail == demoEmail ? _demoWeekDoses : List.filled(7, 0);
 
   static AppUser? findPatient(String email) {
+    return findUser(email, UserRole.patient);
+  }
+
+  static AppUser? findUser(String email, UserRole role) {
     final wanted = email.trim().toLowerCase();
     for (final user in users) {
-      if (user.role == UserRole.patient && user.email.toLowerCase() == wanted) {
+      if (user.role == role && user.email.toLowerCase() == wanted) {
         return user;
       }
     }

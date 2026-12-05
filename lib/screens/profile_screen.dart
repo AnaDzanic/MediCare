@@ -6,6 +6,9 @@ import '../widgets/app_text_field.dart';
 import '../widgets/avatar_circle.dart';
 import '../widgets/page_header.dart';
 import 'login_screen.dart';
+import '../consts/app_text.dart';
+import '../widgets/app_card.dart';
+import 'record_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -76,6 +79,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: AvatarCircle(name: MockData.patientName, size: 84),
                 ),
                 const SizedBox(height: 24),
+                AppCard(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const RecordScreen(showBack: true),
+                      ),
+                    );
+                  },
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.folder_shared_rounded,
+                        color: AppColors.primary,
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(child: Text('Moj karton', style: AppText.title)),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.textMuted,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
                 AppTextField(
                   label: 'Ime i prezime',
                   hint: 'Ime i prezime',

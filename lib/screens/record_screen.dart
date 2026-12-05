@@ -9,7 +9,9 @@ import '../widgets/page_header.dart';
 import '../widgets/section_title.dart';
 
 class RecordScreen extends StatelessWidget {
-  const RecordScreen({super.key});
+  final bool showBack;
+
+  const RecordScreen({super.key, this.showBack = false});
 
   @override
   Widget build(BuildContext context) {
@@ -19,9 +21,10 @@ class RecordScreen extends StatelessWidget {
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
-          const PageHeader(
+          PageHeader(
             title: 'Moj zdravstveni karton',
             subtitle: 'Vaša zdravstvena priča.',
+            showBack: showBack,
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),

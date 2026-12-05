@@ -48,24 +48,20 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     final UserRole role = UserRole.values[_roleIndex];
+    final user = MockData.findUser(_emailController.text, role);
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nalog nije pronađen. Registrujte se pre prijave.'),
+        ),
+      );
+      return;
+    }
+
     Widget next;
 
     if (role == UserRole.patient) {
-      final email = _emailController.text.trim();
-      final patient = MockData.findPatient(email);
-      if (patient != null) {
-        MockData.signInPatient(patient.name, patient.email);
-      } else {
-        final localPart = email.split('@').first;
-        final name = localPart
-            .replaceAll(RegExp(r'[._-]+'), ' ')
-            .trim()
-            .split(RegExp(r'\s+'))
-            .where((part) => part.isNotEmpty)
-            .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
-            .join(' ');
-        MockData.signInPatient(name.isEmpty ? 'Novi pacijent' : name, email);
-      }
+      MockData.signInPatient(user.name, user.email);
       next = const MainShell();
     } else if (role == UserRole.doctor) {
       next = const DoctorDashboardScreen();
@@ -165,7 +161,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 8),
                 const Center(
                   child: Text(
-                    'Demo verzija: uđite sa bilo kojom e-adresom i lozinkom.',
+                    'Prijava je dostupna samo registrovanim korisnicima.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                   ),
