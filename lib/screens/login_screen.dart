@@ -26,7 +26,7 @@ class _LoginScreenState extends State<LoginScreen> {
     text: MockData.patientEmail,
   );
   final TextEditingController _passwordController = TextEditingController(
-    text: '12345678',
+    text: MockData.demoPatientPassword,
   );
 
   int _roleIndex = 0;
@@ -58,6 +58,13 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    if (user.password != _passwordController.text) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Lozinka nije ispravna.')));
+      return;
+    }
+
     Widget next;
 
     if (role == UserRole.patient) {
@@ -73,6 +80,32 @@ class _LoginScreenState extends State<LoginScreen> {
       MaterialPageRoute(builder: (_) => next),
       (route) => false,
     );
+  }
+
+  void _selectRole(int index) {
+    setState(() {
+      _roleIndex = index;
+      if (index == UserRole.doctor.index) {
+        _emailController.text = MockData.demoDoctorEmail;
+        _passwordController.text = MockData.demoDoctorPassword;
+      } else if (index == UserRole.admin.index) {
+        _emailController.text = MockData.demoAdminEmail;
+        _passwordController.text = MockData.demoAdminPassword;
+      } else {
+        _emailController.text = MockData.demoEmail;
+        _passwordController.text = MockData.demoPatientPassword;
+      }
+    });
+  }
+
+  String get _demoCredentials {
+    if (_roleIndex == UserRole.doctor.index) {
+      return 'Demo lekar: ${MockData.demoDoctorEmail} · lozinka: ${MockData.demoDoctorPassword}';
+    }
+    if (_roleIndex == UserRole.admin.index) {
+      return 'Demo administrator: ${MockData.demoAdminEmail} · lozinka: ${MockData.demoAdminPassword}';
+    }
+    return 'Demo pacijent: ${MockData.demoEmail} · lozinka: ${MockData.demoPatientPassword}';
   }
 
   @override
@@ -110,7 +143,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 SegmentedTabs(
                   labels: const ['Pacijent', 'Lekar', 'Administrator'],
                   selected: _roleIndex,
-                  onChanged: (i) => setState(() => _roleIndex = i),
+                  onChanged: _selectRole,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _demoCredentials,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textMuted,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 AppTextField(

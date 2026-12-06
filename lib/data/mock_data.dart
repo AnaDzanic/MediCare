@@ -7,6 +7,11 @@ import '../models/therapy.dart';
 
 class MockData {
   static const String demoEmail = 'milena.nikolic@email.com';
+  static const String demoPatientPassword = '12345678';
+  static const String demoDoctorEmail = 'ana.petrovic@medicare.rs';
+  static const String demoDoctorPassword = 'lekar123';
+  static const String demoAdminEmail = 'admin@medicare.rs';
+  static const String demoAdminPassword = 'admin123';
 
   static String patientName = 'Milena Nikolić';
   static String patientEmail = demoEmail;
@@ -153,7 +158,6 @@ class MockData {
   ];
 
   static const List<int> _demoWeekDoses = [2, 2, 1, 2, 2, 2, 1];
-  static const List<String> weekLabels = ['Č', 'P', 'S', 'N', 'P', 'U', 'S'];
 
   static final Map<String, List<Appointment>> _appointmentsByUser = {
     demoEmail: _demoAppointments,
@@ -172,11 +176,42 @@ class MockData {
   static List<RecordEntry> get records =>
       _recordsByUser.putIfAbsent(patientEmail, () => []);
 
-  static List<int> get weekDoses =>
-      patientEmail == demoEmail ? _demoWeekDoses : List.filled(7, 0);
+  static List<int> get weekDoses {
+    final therapies = MockData.therapies;
+    if (therapies.isEmpty) return List.filled(7, 0);
+
+    final previousDays = patientEmail == demoEmail
+        ? _demoWeekDoses.take(6).toList()
+        : List<int>.filled(6, 0);
+    final takenToday = therapies.where((therapy) => therapy.taken).length;
+    return [...previousDays, takenToday];
+  }
 
   static AppUser? findPatient(String email) {
     return findUser(email, UserRole.patient);
+  }
+
+  static AppUser? findPatientByName(String name) {
+    final wanted = name.trim().toLowerCase();
+    for (final user in users) {
+      if (user.role == UserRole.patient &&
+          user.name.trim().toLowerCase() == wanted) {
+        return user;
+      }
+    }
+    return null;
+  }
+
+  static List<RecordEntry> recordsForPatient(String name) {
+    final patient = findPatientByName(name);
+    if (patient == null) return [];
+    return _recordsByUser[patient.email.toLowerCase()] ?? [];
+  }
+
+  static List<Therapy> therapiesForPatient(String name) {
+    final patient = findPatientByName(name);
+    if (patient == null) return [];
+    return _therapiesByUser[patient.email.toLowerCase()] ?? [];
   }
 
   static AppUser? findUser(String email, UserRole role) {
@@ -229,26 +264,37 @@ class MockData {
       name: 'Milena Nikolić',
       email: 'milena.nikolic@email.com',
       role: UserRole.patient,
+      password: demoPatientPassword,
     ),
     const AppUser(
       name: 'Petar Ilić',
       email: 'petar.ilic@email.com',
       role: UserRole.patient,
+      password: demoPatientPassword,
     ),
     const AppUser(
       name: 'Jovana Popović',
       email: 'jovana.popovic@email.com',
       role: UserRole.patient,
+      password: demoPatientPassword,
     ),
     const AppUser(
       name: 'Dr Ana Petrović',
-      email: 'ana.petrovic@medicare.rs',
+      email: demoDoctorEmail,
       role: UserRole.doctor,
+      password: demoDoctorPassword,
     ),
     const AppUser(
       name: 'Dr Marko Jovanović',
       email: 'marko.jovanovic@medicare.rs',
       role: UserRole.doctor,
+      password: demoDoctorPassword,
+    ),
+    const AppUser(
+      name: 'Administrator MediCare',
+      email: demoAdminEmail,
+      role: UserRole.admin,
+      password: demoAdminPassword,
     ),
   ];
 }

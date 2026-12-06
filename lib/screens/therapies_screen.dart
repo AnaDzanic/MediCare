@@ -16,7 +16,40 @@ class TherapiesScreen extends StatefulWidget {
 }
 
 class _TherapiesScreenState extends State<TherapiesScreen> {
+  static const List<String> _monthNames = [
+    'januar',
+    'februar',
+    'mart',
+    'april',
+    'maj',
+    'jun',
+    'jul',
+    'avgust',
+    'septembar',
+    'oktobar',
+    'novembar',
+    'decembar',
+  ];
+
   bool _remindersOn = true;
+
+  List<DateTime> _lastSevenDays() {
+    final today = DateUtils.dateOnly(DateTime.now());
+    return List.generate(
+      7,
+      (index) => today.subtract(Duration(days: 6 - index)),
+    );
+  }
+
+  String _dateRangeLabel(List<DateTime> dates) {
+    final first = dates.first;
+    final last = dates.last;
+    if (first.month == last.month && first.year == last.year) {
+      return '${first.day}–${last.day}. ${_monthNames[last.month - 1]} ${last.year}';
+    }
+    return '${first.day}. ${_monthNames[first.month - 1]} – '
+        '${last.day}. ${_monthNames[last.month - 1]} ${last.year}';
+  }
 
   String _nowText() {
     final now = TimeOfDay.now();
@@ -41,10 +74,16 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final therapies = MockData.therapies;
+    final dates = _lastSevenDays();
     final weekDoses = MockData.weekDoses;
-    final weekTaken = weekDoses.fold<int>(0, (sum, d) => sum + d);
-    final weekTotal = weekDoses.length * 2;
-    final percent = (weekTaken / weekTotal * 100).round();
+    final dailyTotal = therapies.length;
+    final weekTotal = weekDoses.length * dailyTotal;
+    final weekTaken = weekDoses.fold<int>(
+      0,
+      (sum, doses) => sum + doses.clamp(0, dailyTotal).toInt(),
+    );
+    final percent = weekTotal == 0 ? 0 : (weekTaken / weekTotal * 100).round();
 
     return Scaffold(
       body: ListView(
@@ -59,12 +98,22 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SectionTitle('Prethodnih 7 dana'),
-                _buildChart(weekDoses, weekTaken, weekTotal, percent),
-                const SizedBox(height: 12),
-                _buildMissedWarning(),
-                const SectionTitle('Danas · 12. novembar'),
-                ...MockData.therapies.map(_buildTherapyCard),
+                const SectionTitle('Poslednjih 7 dana'),
+                if (therapies.isEmpty)
+                  _buildNoTherapies()
+                else
+                  _buildChart(
+                    weekDoses,
+                    dailyTotal,
+                    dates,
+                    weekTaken,
+                    weekTotal,
+                    percent,
+                  ),
+                if (therapies.isNotEmpty) ...[
+                  const SectionTitle('Današnji raspored'),
+                  ...therapies.map(_buildTherapyCard),
+                ],
                 const SizedBox(height: 4),
                 AppCard(
                   child: Row(
@@ -104,7 +153,38 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
     );
   }
 
-  Widget _buildChart(List<int> doses, int taken, int total, int percent) {
+  Widget _buildNoTherapies() {
+    return AppCard(
+      child: Row(
+        children: [
+          const Icon(Icons.medication_outlined, color: AppColors.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Terapija nije dodeljena', style: AppText.title),
+                const SizedBox(height: 2),
+                Text(
+                  'Kada vam lekar propiše terapiju, biće prikazana ovde.',
+                  style: AppText.muted,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChart(
+    List<int> doses,
+    int dailyTotal,
+    List<DateTime> dates,
+    int taken,
+    int total,
+    int percent,
+  ) {
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,10 +204,7 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    '$taken od $total doza uzeto · 5–11. novembar',
-                    style: AppText.muted,
-                  ),
+                  child: Text(_dateRangeLabel(dates), style: AppText.muted),
                 ),
               ),
             ],
@@ -139,50 +216,51 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: List.generate(doses.length, (i) {
-                final complete = doses[i] == 2;
+                final takenToday = doses[i].clamp(0, dailyTotal).toInt();
+                final missed = dailyTotal - takenToday;
+                final takenHeight = 56 * takenToday / dailyTotal;
+                final missedHeight = 56 * missed / dailyTotal;
                 return Column(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Container(
+                    SizedBox(
                       width: 28,
-                      height: 12 + 56 * (doses[i] / 2),
-                      decoration: BoxDecoration(
-                        color: complete ? AppColors.primary : AppColors.warning,
-                        borderRadius: BorderRadius.circular(8),
+                      height: 56,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (missed > 0)
+                            Container(
+                              width: 28,
+                              height: missedHeight,
+                              decoration: BoxDecoration(
+                                color: AppColors.warning,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                          if (takenToday > 0)
+                            Container(
+                              width: 28,
+                              height: takenHeight,
+                              decoration: BoxDecoration(
+                                color: AppColors.success,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(MockData.weekLabels[i], style: AppText.muted),
+                    Text('${dates[i].day}', style: AppText.muted),
                   ],
                 );
               }),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMissedWarning() {
-    return AppCard(
-      color: AppColors.warningSoft,
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.warning_amber_rounded, color: AppColors.warning),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Juče u 20:00 · Propuštena doza', style: AppText.title),
-                SizedBox(height: 2),
-                Text(
-                  'Ne duplirajte dozu. Posavetujte se sa lekarom.',
-                  style: AppText.muted,
-                ),
-              ],
-            ),
+          const SizedBox(height: 10),
+          Text(
+            'Ukupno $total planiranih doza · uzeto $taken · preostalo ${total - taken}',
+            style: AppText.muted,
           ),
         ],
       ),

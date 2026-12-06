@@ -53,7 +53,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     MockData.users.add(
-      AppUser(name: name, email: email.toLowerCase(), role: UserRole.patient),
+      AppUser(
+        name: name,
+        email: email.toLowerCase(),
+        role: UserRole.patient,
+        password: password,
+      ),
     );
     MockData.signInPatient(name, email);
 

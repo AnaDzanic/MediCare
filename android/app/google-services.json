@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "554741495558",
+    "project_id": "medicare-38837",
+    "storage_bucket": "medicare-38837.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:554741495558:android:0ad4e5b08388d1e605d087",
+        "android_client_info": {
+          "package_name": "com.example.medicare"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCScCSg53oPrfP-h7odp4gNqYiGVxmA2GE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

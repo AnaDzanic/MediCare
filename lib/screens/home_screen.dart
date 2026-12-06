@@ -85,27 +85,46 @@ class HomeScreen extends StatelessWidget {
                 ),
                 AppCard(
                   onTap: () => onGoTo(4),
-                  child: Row(
-                    children: [
-                      ProgressRing(value: progress, label: '$percent%'),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                  child: therapies.isEmpty
+                      ? const Row(
                           children: [
-                            Text('$taken od $total doze', style: AppText.title),
-                            const SizedBox(height: 4),
-                            Text(
-                              notTaken.isEmpty
-                                  ? 'Sve doze su uzete. Bravo! ✓'
-                                  : 'Sledeća doza u ${notTaken.first.time}',
-                              style: AppText.muted,
+                            Icon(
+                              Icons.medication_outlined,
+                              color: AppColors.primary,
+                            ),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Terapija nije dodeljena.',
+                                style: AppText.title,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            ProgressRing(value: progress, label: '$percent%'),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '$taken od $total doze',
+                                    style: AppText.title,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    notTaken.isEmpty
+                                        ? 'Sve doze su uzete. Bravo! ✓'
+                                        : 'Sledeća doza u ${notTaken.first.time}',
+                                    style: AppText.muted,
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
-                  ),
                 ),
                 const SizedBox(height: 16),
                 Row(

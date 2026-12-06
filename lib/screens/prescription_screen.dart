@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../data/mock_data.dart';
 import '../consts/app_colors.dart';
 import '../consts/app_text.dart';
+import '../widgets/app_card.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/page_header.dart';
 import '../widgets/section_title.dart';
@@ -54,6 +56,9 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final records = MockData.recordsForPatient(widget.patientName);
+    final therapies = MockData.therapiesForPatient(widget.patientName);
+
     return Scaffold(
       body: ListView(
         padding: EdgeInsets.zero,
@@ -68,6 +73,65 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const SectionTitle('Prethodna istorija pacijenta'),
+                if (records.isEmpty && therapies.isEmpty)
+                  const AppCard(
+                    child: Text(
+                      'Za ovog pacijenta još nema evidentirane istorije bolesti ni terapije.',
+                      style: AppText.muted,
+                    ),
+                  ),
+                ...records.map(
+                  (record) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(record.date, style: AppText.muted),
+                          const SizedBox(height: 6),
+                          Text(record.diagnosis, style: AppText.title),
+                          const SizedBox(height: 6),
+                          Text(record.note, style: AppText.body),
+                          const SizedBox(height: 8),
+                          Text(record.doctorName, style: AppText.muted),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (therapies.isNotEmpty) ...[
+                  const SectionTitle('Terapije u evidenciji'),
+                  ...therapies.map(
+                    (therapy) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: AppCard(
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.medication_rounded,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(therapy.name, style: AppText.title),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${therapy.instruction} · ${therapy.time}',
+                                    style: AppText.muted,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 const SectionTitle('Dijagnoza'),
                 AppTextField(
                   label: 'Dijagnoza',

@@ -1,9 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medicare/consts/app_colors.dart';
 import 'package:medicare/data/mock_data.dart';
+import 'package:medicare/screens/admin_screen.dart';
+import 'package:medicare/screens/doctor_dashboard_screen.dart';
 import 'package:medicare/screens/login_screen.dart';
 import 'package:medicare/screens/main_shell.dart';
 import 'package:medicare/screens/profile_screen.dart';
+import 'package:medicare/screens/prescription_screen.dart';
+import 'package:medicare/screens/therapies_screen.dart';
+
+bool _hasContainerColor(Widget widget, Color color) {
+  if (widget is! Container) return false;
+  final decoration = widget.decoration;
+  return decoration is BoxDecoration && decoration.color == color;
+}
 
 void main() {
   testWidgets('Main screen shows the selected patient', (tester) async {
@@ -62,5 +73,105 @@ void main() {
 
     expect(find.byType(MainShell), findsOneWidget);
     expect(find.text('Zdravo, Milena 👋'), findsOneWidget);
+  });
+
+  testWidgets('Demo doctor can log in with the selected role', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+    await tester.tap(find.text('Lekar'));
+    await tester.pump();
+    await tester.tap(find.text('Prijavite se'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DoctorDashboardScreen), findsOneWidget);
+  });
+
+  testWidgets('Demo administrator can log in with the selected role', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+    await tester.tap(find.text('Administrator'));
+    await tester.pump();
+    await tester.tap(find.text('Prijavite se'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AdminScreen), findsOneWidget);
+  });
+
+  testWidgets('Doctor can see a patient illness and therapy history', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: DoctorDashboardScreen()));
+    await tester.tap(find.text('Milena Nikolić'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Prethodna istorija pacijenta'), findsOneWidget);
+    expect(find.text('I10 · Esencijalna hipertenzija'), findsOneWidget);
+    expect(find.text('Vitamin D · 1000 IJ'), findsOneWidget);
+  });
+
+  testWidgets('Doctor sees an empty state when patient has no history', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: PrescriptionScreen(patientName: 'Petar Ilić')),
+    );
+
+    expect(
+      find.text(
+        'Za ovog pacijenta još nema evidentirane istorije bolesti ni terapije.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Patient without therapy sees no missed doses or red chart', (
+    tester,
+  ) async {
+    MockData.signInPatient('Novi Pacijent', 'novi@email.com');
+
+    await tester.pumpWidget(const MaterialApp(home: TherapiesScreen()));
+
+    expect(find.text('Terapija nije dodeljena'), findsOneWidget);
+    expect(find.textContaining('Propuštena doza'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => _hasContainerColor(widget, AppColors.warning),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Home does not say all doses are taken when none are assigned', (
+    tester,
+  ) async {
+    MockData.signInPatient('Novi Pacijent', 'novi@email.com');
+
+    await tester.pumpWidget(const MaterialApp(home: MainShell()));
+
+    expect(find.text('Terapija nije dodeljena.'), findsOneWidget);
+    expect(find.text('Sve doze su uzete. Bravo! ✓'), findsNothing);
+  });
+
+  testWidgets('Assigned therapies show current dates and taken-dose colors', (
+    tester,
+  ) async {
+    MockData.signInPatient('Milena Nikolić', MockData.demoEmail);
+
+    await tester.pumpWidget(const MaterialApp(home: TherapiesScreen()));
+
+    expect(find.textContaining(DateTime.now().year.toString()), findsOneWidget);
+    expect(find.textContaining('planiranih doza'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => _hasContainerColor(widget, AppColors.success),
+      ),
+      findsWidgets,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) => _hasContainerColor(widget, AppColors.warning),
+      ),
+      findsWidgets,
+    );
   });
 }
