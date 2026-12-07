@@ -1,9 +1,9 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:medicare/screens/main_shell.dart';
 
+import '../data/auth_service.dart';
 import '../data/mock_data.dart';
-import '../models/app_user.dart';
-
 import '../consts/app_colors.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/page_header.dart';
@@ -19,6 +19,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -28,11 +29,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _register() {
+  Future<void> _register() async {
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
+    if (_isLoading) return;
     if (name.isEmpty || email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Popunite sva polja.')));
@@ -45,29 +47,41 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    if (MockData.findPatient(email) != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nalog sa ovom e-adresom već postoji.')),
-      );
-      return;
-    }
-
-    MockData.users.add(
-      AppUser(
+    setState(() => _isLoading = true);
+    try {
+      final user = await AuthService.instance.registerPatient(
         name: name,
-        email: email.toLowerCase(),
-        role: UserRole.patient,
+        email: email,
         password: password,
-      ),
-    );
-    MockData.signInPatient(name, email);
+      );
+      MockData.users.add(user);
+      MockData.signInPatient(user.name, user.email);
 
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Nalog je napravljen.')));
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const MainShell()),
+        (route) => false,
+      );
+    } on FirebaseAuthException catch (error) {
+      _showMessage(authErrorMessage(error));
+    } on FirebaseException catch (error) {
+      _showMessage(
+        'Profil nije sačuvan u Firestore bazi. Provjerite pravila baze. '
+        '${error.message ?? ''}',
+      );
+    } on StateError catch (error) {
+      _showMessage(error.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Nalog je napravljen.')));
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const MainShell()),
-      (route) => false,
-    );
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -108,8 +122,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 8),
                 ElevatedButton(
-                  onPressed: _register,
-                  child: const Text('Napravite nalog'),
+                  onPressed: _isLoading ? null : _register,
+                  child: _isLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Napravite nalog'),
                 ),
                 const SizedBox(height: 12),
                 Center(

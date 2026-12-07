@@ -1,5 +1,7 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import '../data/auth_service.dart';
 import '../data/mock_data.dart';
 import '../consts/app_colors.dart';
 import '../consts/app_text.dart';
@@ -12,13 +14,24 @@ import 'prescription_screen.dart';
 import 'working_hours_screen.dart';
 
 class DoctorDashboardScreen extends StatelessWidget {
-  const DoctorDashboardScreen({super.key});
+  final String? doctorName;
 
-  void _logout(BuildContext context) {
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (route) => false,
-    );
+  const DoctorDashboardScreen({super.key, this.doctorName});
+
+  Future<void> _logout(BuildContext context) async {
+    try {
+      await AuthService.instance.signOut();
+      if (!context.mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    } on FirebaseException catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message ?? 'Odjava nije uspjela.')),
+      );
+    }
   }
 
   @override
@@ -30,7 +43,7 @@ class DoctorDashboardScreen extends StatelessWidget {
         padding: EdgeInsets.zero,
         children: [
           PageHeader(
-            title: 'Dobro jutro,\n${MockData.doctorName}',
+            title: 'Dobro jutro,\n${doctorName ?? MockData.doctorName}',
             subtitle: 'Četvrtak, 12. novembar',
             trailing: HeaderIconButton(
               icon: Icons.logout_rounded,

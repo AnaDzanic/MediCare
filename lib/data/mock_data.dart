@@ -7,11 +7,6 @@ import '../models/therapy.dart';
 
 class MockData {
   static const String demoEmail = 'milena.nikolic@email.com';
-  static const String demoPatientPassword = '12345678';
-  static const String demoDoctorEmail = 'ana.petrovic@medicare.rs';
-  static const String demoDoctorPassword = 'lekar123';
-  static const String demoAdminEmail = 'admin@medicare.rs';
-  static const String demoAdminPassword = 'admin123';
 
   static String patientName = 'Milena Nikolić';
   static String patientEmail = demoEmail;
@@ -264,37 +259,31 @@ class MockData {
       name: 'Milena Nikolić',
       email: 'milena.nikolic@email.com',
       role: UserRole.patient,
-      password: demoPatientPassword,
     ),
     const AppUser(
       name: 'Petar Ilić',
       email: 'petar.ilic@email.com',
       role: UserRole.patient,
-      password: demoPatientPassword,
     ),
     const AppUser(
       name: 'Jovana Popović',
       email: 'jovana.popovic@email.com',
       role: UserRole.patient,
-      password: demoPatientPassword,
     ),
     const AppUser(
       name: 'Dr Ana Petrović',
-      email: demoDoctorEmail,
+      email: 'ana.petrovic@medicare.rs',
       role: UserRole.doctor,
-      password: demoDoctorPassword,
     ),
     const AppUser(
       name: 'Dr Marko Jovanović',
       email: 'marko.jovanovic@medicare.rs',
       role: UserRole.doctor,
-      password: demoDoctorPassword,
     ),
     const AppUser(
       name: 'Administrator MediCare',
-      email: demoAdminEmail,
+      email: 'admin@medicare.rs',
       role: UserRole.admin,
-      password: demoAdminPassword,
     ),
   ];
 }

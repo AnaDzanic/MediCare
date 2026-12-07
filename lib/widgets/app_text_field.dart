@@ -7,6 +7,7 @@ class AppTextField extends StatelessWidget {
   final String hint;
   final IconData icon;
   final bool obscure;
+  final bool readOnly;
   final int maxLines;
   final TextEditingController? controller;
   final TextInputType? keyboardType;
@@ -17,6 +18,7 @@ class AppTextField extends StatelessWidget {
     required this.hint,
     required this.icon,
     this.obscure = false,
+    this.readOnly = false,
     this.maxLines = 1,
     this.controller,
     this.keyboardType,
@@ -34,6 +36,7 @@ class AppTextField extends StatelessWidget {
           TextField(
             controller: controller,
             obscureText: obscure,
+            readOnly: readOnly,
             maxLines: maxLines,
             keyboardType: keyboardType,
             decoration: InputDecoration(

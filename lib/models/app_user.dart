@@ -9,15 +9,40 @@ extension UserRoleLabel on UserRole {
 }
 
 class AppUser {
+  final String? uid;
   final String name;
   final String email;
   final UserRole role;
-  final String password;
 
   const AppUser({
+    this.uid,
     required this.name,
     required this.email,
     required this.role,
-    this.password = '12345678',
   });
+
+  factory AppUser.fromFirestore(String uid, Map<String, dynamic> data) {
+    final name = data['name'];
+    final email = data['email'];
+    final roleName = data['role'];
+    final role = UserRole.values.where((value) => value.name == roleName);
+
+    if (data['uid'] != uid ||
+        name is! String ||
+        email is! String ||
+        name.trim().isEmpty ||
+        email.trim().isEmpty ||
+        role.isEmpty) {
+      throw const FormatException('Profil korisnika nije ispravno podešen.');
+    }
+
+    return AppUser(uid: uid, name: name, email: email, role: role.first);
+  }
+
+  Map<String, dynamic> toFirestore() => {
+    'uid': uid,
+    'name': name,
+    'email': email,
+    'role': role.name,
+  };
 }

@@ -1,5 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../data/auth_service.dart';
 import '../consts/app_colors.dart';
 import '../consts/app_text.dart';
 import '../widgets/app_text_field.dart';
@@ -15,6 +17,7 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final TextEditingController _emailController = TextEditingController();
   bool _sent = false;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -22,13 +25,25 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
-  void _send() {
-    if (_emailController.text.trim().isEmpty) {
+  Future<void> _send() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Unesite e-adresu.')));
       return;
     }
-    setState(() => _sent = true);
+
+    setState(() => _isLoading = true);
+    try {
+      await AuthService.instance.sendPasswordResetEmail(email);
+      if (mounted) setState(() => _sent = true);
+    } on FirebaseAuthException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(authErrorMessage(error))));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -63,7 +78,16 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           keyboardType: TextInputType.emailAddress,
         ),
         const SizedBox(height: 8),
-        ElevatedButton(onPressed: _send, child: const Text('Pošaljite link')),
+        ElevatedButton(
+          onPressed: _isLoading ? null : _send,
+          child: _isLoading
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Pošaljite link'),
+        ),
       ],
     );
   }

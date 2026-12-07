@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medicare/consts/app_colors.dart';
 import 'package:medicare/data/mock_data.dart';
+import 'package:medicare/models/app_user.dart';
 import 'package:medicare/screens/admin_screen.dart';
 import 'package:medicare/screens/doctor_dashboard_screen.dart';
 import 'package:medicare/screens/login_screen.dart';
@@ -51,50 +52,63 @@ void main() {
     expect(find.text('Moj profil'), findsOneWidget);
   });
 
-  testWidgets('Unregistered patient cannot log in', (tester) async {
+  testWidgets('Login validates required fields before contacting Firebase', (
+    tester,
+  ) async {
     await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
-    await tester.enterText(find.byType(TextField).at(0), 'unknown@email.com');
     await tester.tap(find.text('Prijavite se'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Nalog nije pronađen. Registrujte se pre prijave.'),
-      findsOneWidget,
-    );
+    expect(find.text('Unesite e-adresu i lozinku.'), findsOneWidget);
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.byType(MainShell), findsNothing);
   });
 
-  testWidgets('Registered patient can log in', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
-    await tester.enterText(find.byType(TextField).at(0), MockData.demoEmail);
-    await tester.tap(find.text('Prijavite se'));
-    await tester.pumpAndSettle();
+  test('Firestore user profile maps role without storing a password', () {
+    final user = AppUser.fromFirestore('test-uid', {
+      'uid': 'test-uid',
+      'name': 'Ana Marić',
+      'email': 'ana@email.com',
+      'role': 'doctor',
+    });
 
-    expect(find.byType(MainShell), findsOneWidget);
-    expect(find.text('Zdravo, Milena 👋'), findsOneWidget);
+    expect(user.uid, 'test-uid');
+    expect(user.name, 'Ana Marić');
+    expect(user.role, UserRole.doctor);
+    expect(user.toFirestore().containsKey('password'), isFalse);
   });
 
-  testWidgets('Demo doctor can log in with the selected role', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
-    await tester.tap(find.text('Lekar'));
-    await tester.pump();
-    await tester.tap(find.text('Prijavite se'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(DoctorDashboardScreen), findsOneWidget);
-  });
-
-  testWidgets('Demo administrator can log in with the selected role', (
+  testWidgets('Admin screen displays Firestore users and filters doctors', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
-    await tester.tap(find.text('Administrator'));
-    await tester.pump();
-    await tester.tap(find.text('Prijavite se'));
+    final users = [
+      const AppUser(
+        uid: 'patient-uid',
+        name: 'Ana Marić',
+        email: 'ana@email.com',
+        role: UserRole.patient,
+      ),
+      const AppUser(
+        uid: 'doctor-uid',
+        name: 'Dr Marko Jovanović',
+        email: 'marko@medicare.rs',
+        role: UserRole.doctor,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(home: AdminScreen(usersStream: Stream.value(users))),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.byType(AdminScreen), findsOneWidget);
+    expect(find.text('Ana Marić'), findsOneWidget);
+    expect(find.text('Dr Marko Jovanović'), findsOneWidget);
+
+    await tester.tap(find.text('Lekari'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dr Marko Jovanović'), findsOneWidget);
+    expect(find.text('Ana Marić'), findsNothing);
   });
 
   testWidgets('Doctor can see a patient illness and therapy history', (

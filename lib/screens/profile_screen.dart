@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 
+import '../data/auth_service.dart';
 import '../data/mock_data.dart';
 import '../consts/app_colors.dart';
 import '../widgets/app_text_field.dart';
@@ -27,6 +29,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final TextEditingController _phoneController = TextEditingController(
     text: '064 123 4567',
   );
+  bool _isSaving = false;
 
   @override
   void dispose() {
@@ -36,7 +39,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     if (name.isEmpty || email.isEmpty) {
@@ -46,17 +49,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
-    MockData.signInPatient(name, email);
-    setState(() {});
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Podaci su sačuvani.')));
+    setState(() => _isSaving = true);
+    try {
+      await AuthService.instance.updatePatientName(name);
+      MockData.signInPatient(name, email);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Podaci su sačuvani.')));
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.message ?? 'Nije moguće sačuvati profil u Firebaseu.',
+          ),
+        ),
+      );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
-  void _logout() {
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (route) => false,
-    );
+  Future<void> _logout() async {
+    try {
+      await AuthService.instance.signOut();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message ?? 'Odjava nije uspjela.')),
+      );
+    }
   }
 
   @override
@@ -115,6 +146,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   icon: Icons.mail_outline_rounded,
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
+                  readOnly: true,
                 ),
                 AppTextField(
                   label: 'Telefon',
@@ -125,8 +157,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 8),
                 ElevatedButton(
-                  onPressed: _save,
-                  child: const Text('Sačuvajte izmene'),
+                  onPressed: _isSaving ? null : _save,
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Sačuvajte izmene'),
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton(

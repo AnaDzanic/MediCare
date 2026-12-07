@@ -1,5 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../data/auth_service.dart';
 import '../data/mock_data.dart';
 import '../models/app_user.dart';
 import '../consts/app_colors.dart';
@@ -22,14 +24,11 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController _emailController = TextEditingController(
-    text: MockData.patientEmail,
-  );
-  final TextEditingController _passwordController = TextEditingController(
-    text: MockData.demoPatientPassword,
-  );
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
 
   int _roleIndex = 0;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -38,7 +37,7 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _login() {
+  Future<void> _login() async {
     if (_emailController.text.trim().isEmpty ||
         _passwordController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -47,65 +46,67 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    final UserRole role = UserRole.values[_roleIndex];
-    final user = MockData.findUser(_emailController.text, role);
-    if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Nalog nije pronađen. Registrujte se pre prijave.'),
-        ),
+    setState(() => _isLoading = true);
+    try {
+      final user = await AuthService.instance.signIn(
+        email: _emailController.text,
+        password: _passwordController.text,
       );
-      return;
+      final expectedRole = UserRole.values[_roleIndex];
+      if (user.role != expectedRole) {
+        await AuthService.instance.signOut();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Ovaj nalog nije registrovan za izabranu ulogu.'),
+            ),
+          );
+        }
+        return;
+      }
+
+      final Widget next;
+      if (user.role == UserRole.patient) {
+        MockData.signInPatient(user.name, user.email);
+        next = const MainShell();
+      } else if (user.role == UserRole.doctor) {
+        next = DoctorDashboardScreen(doctorName: user.name);
+      } else {
+        next = const AdminScreen();
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => next),
+        (route) => false,
+      );
+    } on FirebaseAuthException catch (error) {
+      _showMessage(authErrorMessage(error));
+    } on FirebaseException catch (error) {
+      _showMessage(
+        error.message ?? 'Nije moguće učitati profil iz Firestore baze.',
+      );
+    } on UserProfileMissingException {
+      _showMessage(
+        'Nalog postoji, ali mu nedostaje profil u Firestore bazi. Obratite se administratoru.',
+      );
+    } on FormatException catch (error) {
+      _showMessage(error.message);
+    } on StateError catch (error) {
+      _showMessage(error.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
-
-    if (user.password != _passwordController.text) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Lozinka nije ispravna.')));
-      return;
-    }
-
-    Widget next;
-
-    if (role == UserRole.patient) {
-      MockData.signInPatient(user.name, user.email);
-      next = const MainShell();
-    } else if (role == UserRole.doctor) {
-      next = const DoctorDashboardScreen();
-    } else {
-      next = const AdminScreen();
-    }
-
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => next),
-      (route) => false,
-    );
   }
 
   void _selectRole(int index) {
-    setState(() {
-      _roleIndex = index;
-      if (index == UserRole.doctor.index) {
-        _emailController.text = MockData.demoDoctorEmail;
-        _passwordController.text = MockData.demoDoctorPassword;
-      } else if (index == UserRole.admin.index) {
-        _emailController.text = MockData.demoAdminEmail;
-        _passwordController.text = MockData.demoAdminPassword;
-      } else {
-        _emailController.text = MockData.demoEmail;
-        _passwordController.text = MockData.demoPatientPassword;
-      }
-    });
+    setState(() => _roleIndex = index);
   }
 
-  String get _demoCredentials {
-    if (_roleIndex == UserRole.doctor.index) {
-      return 'Demo lekar: ${MockData.demoDoctorEmail} · lozinka: ${MockData.demoDoctorPassword}';
-    }
-    if (_roleIndex == UserRole.admin.index) {
-      return 'Demo administrator: ${MockData.demoAdminEmail} · lozinka: ${MockData.demoAdminPassword}';
-    }
-    return 'Demo pacijent: ${MockData.demoEmail} · lozinka: ${MockData.demoPatientPassword}';
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -145,14 +146,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   selected: _roleIndex,
                   onChanged: _selectRole,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  _demoCredentials,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textMuted,
-                  ),
-                ),
                 const SizedBox(height: 20),
                 AppTextField(
                   label: 'E-adresa',
@@ -183,22 +176,40 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 8),
                 ElevatedButton(
-                  onPressed: _login,
-                  child: const Text('Prijavite se'),
+                  onPressed: _isLoading ? null : _login,
+                  child: _isLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Prijavite se'),
                 ),
                 const SizedBox(height: 12),
-                Center(
-                  child: TextButton(
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const RegisterScreen(),
-                        ),
-                      );
-                    },
-                    child: const Text('Nemate nalog? Registrujte se'),
+                if (_roleIndex == UserRole.patient.index)
+                  Center(
+                    child: TextButton(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const RegisterScreen(),
+                          ),
+                        );
+                      },
+                      child: const Text('Nemate nalog? Registrujte se'),
+                    ),
+                  )
+                else
+                  const Center(
+                    child: Text(
+                      'Nalog kreira administrator aplikacije.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 8),
                 const Center(
                   child: Text(
