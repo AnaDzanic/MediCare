@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../data/clinic_data_service.dart';
 import '../data/mock_data.dart';
+import '../models/record_entry.dart';
 import '../consts/app_colors.dart';
 import '../consts/app_text.dart';
 import '../widgets/app_card.dart';
@@ -10,20 +12,55 @@ import '../widgets/section_title.dart';
 
 class RecordScreen extends StatelessWidget {
   final bool showBack;
+  final bool useFirestore;
+  final String? patientUid;
 
-  const RecordScreen({super.key, this.showBack = false});
+  const RecordScreen({
+    super.key,
+    this.showBack = false,
+    this.useFirestore = false,
+    this.patientUid,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final records = MockData.records;
+    if (useFirestore) {
+      final uid = patientUid ?? ClinicDataService.instance.currentUid;
+      return StreamBuilder<List<RecordEntry>>(
+        stream: ClinicDataService.instance.watchRecords(uid),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _buildPage(
+              context,
+              const [],
+              error: 'Nije moguće učitati zdravstveni karton.',
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return _buildPage(context, snapshot.data!);
+        },
+      );
+    }
 
+    return _buildPage(context, MockData.records);
+  }
+
+  Widget _buildPage(
+    BuildContext context,
+    List<RecordEntry> records, {
+    String? error,
+  }) {
     return Scaffold(
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
           PageHeader(
             title: 'Moj zdravstveni karton',
-            subtitle: 'Vaša zdravstvena priča.',
+            subtitle: error ?? 'Vaša zdravstvena priča.',
             showBack: showBack,
           ),
           Padding(
@@ -50,6 +87,13 @@ class RecordScreen extends StatelessWidget {
                   ),
                 ),
                 const SectionTitle('Vaša istorija nege'),
+                if (error != null)
+                  Text(error, style: AppText.muted)
+                else if (records.isEmpty)
+                  const Text(
+                    'Još nema nalaza u vašem kartonu.',
+                    style: AppText.muted,
+                  ),
                 ...List.generate(records.length, (i) {
                   final entry = records[i];
                   final isLast = i == records.length - 1;

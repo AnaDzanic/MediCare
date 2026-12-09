@@ -7,7 +7,9 @@ import 'record_screen.dart';
 import 'therapies_screen.dart';
 
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  final bool useFirestore;
+
+  const MainShell({super.key, this.useFirestore = false});
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -27,11 +29,11 @@ class _MainShellState extends State<MainShell> {
       body: IndexedStack(
         index: _index,
         children: [
-          HomeScreen(onGoTo: _goTo),
-          const DoctorsScreen(),
-          const AppointmentsScreen(),
-          const RecordScreen(),
-          const TherapiesScreen(),
+          HomeScreen(onGoTo: _goTo, useFirestore: widget.useFirestore),
+          DoctorsScreen(useFirestore: widget.useFirestore),
+          AppointmentsScreen(useFirestore: widget.useFirestore),
+          RecordScreen(useFirestore: widget.useFirestore),
+          TherapiesScreen(useFirestore: widget.useFirestore),
         ],
       ),
       bottomNavigationBar: NavigationBar(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/clinic_data_service.dart';
 import '../data/mock_data.dart';
 import '../models/doctor.dart';
 import '../consts/app_text.dart';
@@ -9,7 +10,9 @@ import '../widgets/page_header.dart';
 import 'doctor_profile_screen.dart';
 
 class DoctorsScreen extends StatefulWidget {
-  const DoctorsScreen({super.key});
+  final bool useFirestore;
+
+  const DoctorsScreen({super.key, this.useFirestore = false});
 
   @override
   State<DoctorsScreen> createState() => _DoctorsScreenState();
@@ -19,21 +22,42 @@ class _DoctorsScreenState extends State<DoctorsScreen> {
   String _query = '';
   String _specialty = 'Svi';
 
-  List<Doctor> get _filtered {
-    final q = _query.trim().toLowerCase();
-    return MockData.doctors.where((d) {
-      final matchesSpecialty = _specialty == 'Svi' || d.specialty == _specialty;
-      final matchesQuery =
-          q.isEmpty ||
-          d.name.toLowerCase().contains(q) ||
-          d.specialty.toLowerCase().contains(q);
-      return matchesSpecialty && matchesQuery;
-    }).toList();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final doctors = _filtered;
+    if (widget.useFirestore) {
+      return StreamBuilder<List<Doctor>>(
+        stream: ClinicDataService.instance.watchDoctors(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _buildPage(
+              const [],
+              error: 'Nije moguće učitati katalog lekara.',
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return _buildPage(snapshot.data!);
+        },
+      );
+    }
+
+    return _buildPage(MockData.doctors);
+  }
+
+  Widget _buildPage(List<Doctor> allDoctors, {String? error}) {
+    final q = _query.trim().toLowerCase();
+    final doctors = allDoctors.where((doctor) {
+      final matchesSpecialty =
+          _specialty == 'Svi' || doctor.specialty == _specialty;
+      final matchesQuery =
+          q.isEmpty ||
+          doctor.name.toLowerCase().contains(q) ||
+          doctor.specialty.toLowerCase().contains(q);
+      return matchesSpecialty && matchesQuery;
+    }).toList();
 
     return Scaffold(
       body: ListView(
@@ -70,7 +94,12 @@ class _DoctorsScreenState extends State<DoctorsScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                if (doctors.isEmpty)
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 32),
+                    child: Center(child: Text(error, style: AppText.muted)),
+                  )
+                else if (doctors.isEmpty)
                   const Padding(
                     padding: EdgeInsets.only(top: 32),
                     child: Center(
@@ -86,7 +115,10 @@ class _DoctorsScreenState extends State<DoctorsScreen> {
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => DoctorProfileScreen(doctor: doctor),
+                          builder: (_) => DoctorProfileScreen(
+                            doctor: doctor,
+                            useFirestore: widget.useFirestore,
+                          ),
                         ),
                       );
                     },

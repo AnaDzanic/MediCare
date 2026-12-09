@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../data/auth_service.dart';
+import '../data/clinic_data_service.dart';
 import '../models/app_user.dart';
 import '../consts/app_text.dart';
 import '../widgets/app_card.dart';
@@ -21,6 +22,7 @@ class AdminScreen extends StatefulWidget {
 
 class _AdminScreenState extends State<AdminScreen> {
   int _tab = 0;
+  bool _isMigrating = false;
   late final Stream<List<AppUser>> _usersStream;
 
   @override
@@ -42,6 +44,54 @@ class _AdminScreenState extends State<AdminScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(error.message ?? 'Odjava nije uspjela.')),
       );
+    }
+  }
+
+  Future<void> _migrateDemoData(List<AppUser> users) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Prebaciti demo podatke?'),
+        content: const Text(
+          'Postojeći probni nalazi, terapije, termini i profili ljekara '
+          'biće upisani u Firestore. Ova akcija može da se pokrene samo jednom.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Otkaži'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Prebaci podatke'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isMigrating = true);
+    try {
+      final count = await ClinicDataService.instance.migrateDemoData(users);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Prebačeno je $count demo zapisa u Firestore.')),
+      );
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.message ?? 'Demo podaci nisu mogli biti prebačeni.',
+          ),
+        ),
+      );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _isMigrating = false);
     }
   }
 
@@ -149,6 +199,19 @@ class _AdminScreenState extends State<AdminScreen> {
                     const Text(
                       'Dodavanje i dodjela uloga ljekarima i administratorima rade se kroz Firebase Console.',
                       style: AppText.muted,
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: _isMigrating
+                          ? null
+                          : () => _migrateDemoData(all),
+                      child: _isMigrating
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Prebacite početne demo podatke'),
                     ),
                   ],
                 ),

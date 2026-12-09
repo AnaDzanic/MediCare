@@ -61,7 +61,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Nalog je napravljen.')));
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const MainShell()),
+        MaterialPageRoute(builder: (_) => const MainShell(useFirestore: true)),
         (route) => false,
       );
     } on FirebaseAuthException catch (error) {

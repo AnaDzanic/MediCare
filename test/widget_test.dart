@@ -3,13 +3,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:medicare/consts/app_colors.dart';
 import 'package:medicare/data/mock_data.dart';
 import 'package:medicare/models/app_user.dart';
+import 'package:medicare/models/doctor.dart';
 import 'package:medicare/screens/admin_screen.dart';
 import 'package:medicare/screens/doctor_dashboard_screen.dart';
+import 'package:medicare/screens/doctor_profile_screen.dart';
 import 'package:medicare/screens/login_screen.dart';
 import 'package:medicare/screens/main_shell.dart';
 import 'package:medicare/screens/profile_screen.dart';
 import 'package:medicare/screens/prescription_screen.dart';
 import 'package:medicare/screens/therapies_screen.dart';
+import 'package:medicare/widgets/choice_box.dart';
 
 bool _hasContainerColor(Widget widget, Color color) {
   if (widget is! Container) return false;
@@ -136,6 +139,52 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Doctor booking times respect saved working hours', (
+    tester,
+  ) async {
+    const dayNames = [
+      'Ponedeljak',
+      'Utorak',
+      'Sreda',
+      'Četvrtak',
+      'Petak',
+      'Subota',
+      'Nedelja',
+    ];
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final doctor = Doctor(
+      name: 'Dr Ana Petrović',
+      specialty: 'Kardiolog',
+      clinic: 'MediCare centar',
+      city: 'Beograd',
+      about: 'Opis lekara',
+      workHours: '10:00–12:00',
+      rating: 4.9,
+      reviews: 10,
+      years: 5,
+      slots: const ['09:00', '10:00', '11:30', '15:00'],
+      availability: [
+        {
+          'day': dayNames[tomorrow.weekday - 1],
+          'enabled': true,
+          'start': '10:00',
+          'end': '12:00',
+        },
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: DoctorProfileScreen(doctor: doctor)),
+    );
+    await tester.tap(find.byType(ChoiceBox).at(1));
+    await tester.pumpAndSettle();
+
+    expect(find.text('10:00'), findsOneWidget);
+    expect(find.text('11:30'), findsOneWidget);
+    expect(find.text('09:00'), findsNothing);
+    expect(find.text('15:00'), findsNothing);
   });
 
   testWidgets('Patient without therapy sees no missed doses or red chart', (

@@ -85,6 +85,16 @@ class AuthService {
     }
   }
 
+  Future<AppUser> getCurrentProfile() async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) throw StateError('Korisnik nije prijavljen.');
+    final snapshot = await _users.doc(uid).get();
+    if (!snapshot.exists || snapshot.data() == null) {
+      throw const UserProfileMissingException();
+    }
+    return AppUser.fromFirestore(uid, snapshot.data()!);
+  }
+
   Stream<List<AppUser>> watchUsers() {
     return _users
         .orderBy('name')
@@ -106,6 +116,21 @@ class AuthService {
     }
 
     await _users.doc(firebaseUser.uid).update({'name': name.trim()});
+  }
+
+  Future<void> updatePatientProfile({
+    required String name,
+    required String phone,
+  }) async {
+    final firebaseUser = _auth.currentUser;
+    if (firebaseUser == null) {
+      throw StateError('Korisnik nije prijavljen.');
+    }
+
+    await _users.doc(firebaseUser.uid).update({
+      'name': name.trim(),
+      'phone': phone.trim(),
+    });
   }
 
   Future<void> sendPasswordResetEmail(String email) =>

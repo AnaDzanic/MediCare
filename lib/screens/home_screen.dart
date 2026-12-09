@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../data/clinic_data_service.dart';
 import '../data/mock_data.dart';
 import '../models/appointment.dart';
+import '../models/doctor.dart';
+import '../models/therapy.dart';
 import '../consts/app_colors.dart';
 import '../consts/app_text.dart';
 import '../widgets/app_card.dart';
@@ -15,19 +18,119 @@ import 'doctor_profile_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   final void Function(int) onGoTo;
+  final bool useFirestore;
 
-  const HomeScreen({super.key, required this.onGoTo});
+  const HomeScreen({
+    super.key,
+    required this.onGoTo,
+    this.useFirestore = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final therapies = MockData.therapies;
-    final taken = therapies.where((t) => t.taken).length;
-    final total = therapies.length;
+    if (useFirestore) {
+      return StreamBuilder<List<Therapy>>(
+        stream: ClinicDataService.instance.watchTherapies(
+          ClinicDataService.instance.currentUid,
+        ),
+        builder: (context, therapySnapshot) {
+          if (therapySnapshot.hasError) {
+            return _buildHome(
+              context,
+              const [],
+              const [],
+              doctors: const [],
+              error: 'Terapije nisu učitane.',
+            );
+          }
+          if (!therapySnapshot.hasData) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return StreamBuilder<List<Appointment>>(
+            stream: ClinicDataService.instance.watchPatientAppointments(),
+            builder: (context, appointmentSnapshot) {
+              if (appointmentSnapshot.hasError) {
+                return _buildHome(
+                  context,
+                  therapySnapshot.data!,
+                  const [],
+                  doctors: const [],
+                  error: 'Termini nisu učitani.',
+                );
+              }
+              if (!appointmentSnapshot.hasData) {
+                return const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                );
+              }
+              return StreamBuilder<List<Doctor>>(
+                stream: ClinicDataService.instance.watchDoctors(),
+                builder: (context, doctorSnapshot) {
+                  if (!doctorSnapshot.hasData) {
+                    if (doctorSnapshot.hasError) {
+                      return _buildHome(
+                        context,
+                        therapySnapshot.data!,
+                        appointmentSnapshot.data!,
+                        doctors: const [],
+                      );
+                    }
+                    return const Scaffold(
+                      body: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  return _buildHome(
+                    context,
+                    therapySnapshot.data!,
+                    appointmentSnapshot.data!,
+                    doctors: doctorSnapshot.data!,
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+    }
+
+    return _buildHome(
+      context,
+      MockData.therapies,
+      MockData.appointments,
+      doctors: MockData.doctors,
+    );
+  }
+
+  Widget _buildHome(
+    BuildContext context,
+    List<Therapy> therapies,
+    List<Appointment> appointments, {
+    required List<Doctor> doctors,
+    String? error,
+  }) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final todaysTherapies = therapies.where((therapy) {
+      final start = therapy.startAt;
+      final end = therapy.endAt;
+      if (start != null && today.isBefore(DateUtils.dateOnly(start))) {
+        return false;
+      }
+      if (end != null && !today.isBefore(DateUtils.dateOnly(end))) {
+        return false;
+      }
+      return true;
+    }).toList();
+    final taken = todaysTherapies.where((therapy) => therapy.taken).length;
+    final total = todaysTherapies.length;
     final progress = total == 0 ? 0.0 : taken / total;
     final percent = (progress * 100).round();
 
-    final notTaken = therapies.where((t) => !t.taken).toList();
-    final upcoming = MockData.appointments.where((a) => a.upcoming).toList();
+    final notTaken = todaysTherapies
+        .where((therapy) => !therapy.taken)
+        .toList();
+    final upcoming = appointments.where((a) => a.upcoming).toList();
 
     return Scaffold(
       body: ListView(
@@ -45,7 +148,7 @@ class HomeScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Četvrtak, 12. novembar',
+                            'Vaš MediCare nalog',
                             style: AppText.onGradientBody,
                           ),
                           const SizedBox(height: 4),
@@ -60,7 +163,8 @@ class HomeScreen extends StatelessWidget {
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => const ProfileScreen(),
+                            builder: (_) =>
+                                ProfileScreen(useFirestore: useFirestore),
                           ),
                         );
                       },
@@ -85,17 +189,19 @@ class HomeScreen extends StatelessWidget {
                 ),
                 AppCard(
                   onTap: () => onGoTo(4),
-                  child: therapies.isEmpty
-                      ? const Row(
+                  child: todaysTherapies.isEmpty
+                      ? Row(
                           children: [
                             Icon(
                               Icons.medication_outlined,
-                              color: AppColors.primary,
+                              color: error == null
+                                  ? AppColors.primary
+                                  : AppColors.warning,
                             ),
-                            SizedBox(width: 12),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                'Terapija nije dodeljena.',
+                                error ?? 'Terapija nije dodeljena.',
                                 style: AppText.title,
                               ),
                             ),
@@ -151,7 +257,7 @@ class HomeScreen extends StatelessWidget {
                   actionText: 'Svi →',
                   onAction: () => onGoTo(1),
                 ),
-                ...MockData.doctors
+                ...doctors
                     .take(2)
                     .map(
                       (doctor) => DoctorCard(
@@ -159,8 +265,10 @@ class HomeScreen extends StatelessWidget {
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) =>
-                                  DoctorProfileScreen(doctor: doctor),
+                              builder: (_) => DoctorProfileScreen(
+                                doctor: doctor,
+                                useFirestore: useFirestore,
+                              ),
                             ),
                           );
                         },

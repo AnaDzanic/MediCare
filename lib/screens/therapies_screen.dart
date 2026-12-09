@@ -1,5 +1,7 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import '../data/clinic_data_service.dart';
 import '../data/mock_data.dart';
 import '../models/therapy.dart';
 import '../consts/app_colors.dart';
@@ -9,7 +11,14 @@ import '../widgets/page_header.dart';
 import '../widgets/section_title.dart';
 
 class TherapiesScreen extends StatefulWidget {
-  const TherapiesScreen({super.key});
+  final bool useFirestore;
+  final String? patientUid;
+
+  const TherapiesScreen({
+    super.key,
+    this.useFirestore = false,
+    this.patientUid,
+  });
 
   @override
   State<TherapiesScreen> createState() => _TherapiesScreenState();
@@ -58,31 +67,142 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
     return '$hour:$minute';
   }
 
-  void _markTaken(Therapy therapy) {
-    setState(() {
-      therapy.taken = true;
-      therapy.takenAt = _nowText();
-    });
+  Future<void> _markTaken(Therapy therapy) async {
+    try {
+      if (widget.useFirestore) {
+        await ClinicDataService.instance.updateTherapyTaken(
+          patientUid:
+              widget.patientUid ?? ClinicDataService.instance.currentUid,
+          therapy: therapy,
+          taken: true,
+          takenAt: _nowText(),
+        );
+        return;
+      }
+      setState(() {
+        therapy.taken = true;
+        therapy.takenAt = _nowText();
+      });
+    } on FirebaseException catch (error) {
+      _showError(error.message ?? 'Doza nije sačuvana.');
+    } on StateError catch (error) {
+      _showError(error.message);
+    }
   }
 
-  void _undo(Therapy therapy) {
-    setState(() {
-      therapy.taken = false;
-      therapy.takenAt = null;
-    });
+  Future<void> _undo(Therapy therapy) async {
+    try {
+      if (widget.useFirestore) {
+        await ClinicDataService.instance.updateTherapyTaken(
+          patientUid:
+              widget.patientUid ?? ClinicDataService.instance.currentUid,
+          therapy: therapy,
+          taken: false,
+        );
+        return;
+      }
+      setState(() {
+        therapy.taken = false;
+        therapy.takenAt = null;
+      });
+    } on FirebaseException catch (error) {
+      _showError(error.message ?? 'Promjena doze nije sačuvana.');
+    } on StateError catch (error) {
+      _showError(error.message);
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
-    final therapies = MockData.therapies;
+    if (widget.useFirestore) {
+      final uid = widget.patientUid ?? ClinicDataService.instance.currentUid;
+      return StreamBuilder<List<Therapy>>(
+        stream: ClinicDataService.instance.watchTherapies(uid),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _buildPage(const [], error: 'Nije moguće učitati terapije.');
+          }
+          if (!snapshot.hasData) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          final dates = _lastSevenDays();
+          return StreamBuilder<Map<String, int>>(
+            stream: ClinicDataService.instance.watchDoseCounts(
+              patientUid: uid,
+              start: dates.first,
+              end: dates.last.add(const Duration(days: 1)),
+            ),
+            builder: (context, doseSnapshot) {
+              if (doseSnapshot.hasError) {
+                return _buildPage(
+                  snapshot.data!,
+                  error: 'Nije moguće učitati istoriju uzetih doza.',
+                );
+              }
+              if (!doseSnapshot.hasData) {
+                return const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                );
+              }
+              return _buildPage(
+                snapshot.data!,
+                takenPerDay: dates.map((date) {
+                  final key =
+                      '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+                  return doseSnapshot.data![key] ?? 0;
+                }).toList(),
+              );
+            },
+          );
+        },
+      );
+    }
+
+    return _buildPage(MockData.therapies);
+  }
+
+  bool _isActiveOn(Therapy therapy, DateTime date) {
+    final day = DateTime(date.year, date.month, date.day);
+    final start = therapy.startAt;
+    final end = therapy.endAt;
+    if (start != null &&
+        day.isBefore(DateTime(start.year, start.month, start.day))) {
+      return false;
+    }
+    if (end != null && !day.isBefore(DateTime(end.year, end.month, end.day))) {
+      return false;
+    }
+    return true;
+  }
+
+  Widget _buildPage(
+    List<Therapy> therapies, {
+    String? error,
+    List<int>? takenPerDay,
+  }) {
     final dates = _lastSevenDays();
-    final weekDoses = MockData.weekDoses;
-    final dailyTotal = therapies.length;
-    final weekTotal = weekDoses.length * dailyTotal;
-    final weekTaken = weekDoses.fold<int>(
-      0,
-      (sum, doses) => sum + doses.clamp(0, dailyTotal).toInt(),
-    );
+    final weekDoses = takenPerDay ?? MockData.weekDoses;
+    final dailyTotals = dates
+        .map(
+          (date) =>
+              therapies.where((therapy) => _isActiveOn(therapy, date)).length,
+        )
+        .toList();
+    final activeToday = therapies
+        .where((therapy) => _isActiveOn(therapy, DateTime.now()))
+        .toList();
+    final weekTotal = dailyTotals.fold<int>(0, (sum, count) => sum + count);
+    final weekTaken = List.generate(weekDoses.length, (index) {
+      return weekDoses[index].clamp(0, dailyTotals[index]).toInt();
+    }).fold<int>(0, (sum, doses) => sum + doses);
     final percent = weekTotal == 0 ? 0 : (weekTaken / weekTotal * 100).round();
 
     return Scaffold(
@@ -99,12 +219,14 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SectionTitle('Poslednjih 7 dana'),
-                if (therapies.isEmpty)
+                if (error != null)
+                  _buildNoTherapies(error: error)
+                else if (therapies.isEmpty)
                   _buildNoTherapies()
                 else
                   _buildChart(
                     weekDoses,
-                    dailyTotal,
+                    dailyTotals,
                     dates,
                     weekTaken,
                     weekTotal,
@@ -112,7 +234,12 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
                   ),
                 if (therapies.isNotEmpty) ...[
                   const SectionTitle('Današnji raspored'),
-                  ...therapies.map(_buildTherapyCard),
+                  if (activeToday.isEmpty)
+                    const Text(
+                      'Trenutno nemate aktivnih terapija.',
+                      style: AppText.muted,
+                    ),
+                  ...activeToday.map(_buildTherapyCard),
                 ],
                 const SizedBox(height: 4),
                 AppCard(
@@ -153,7 +280,7 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
     );
   }
 
-  Widget _buildNoTherapies() {
+  Widget _buildNoTherapies({String? error}) {
     return AppCard(
       child: Row(
         children: [
@@ -163,10 +290,16 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Terapija nije dodeljena', style: AppText.title),
+                Text(
+                  error == null
+                      ? 'Terapija nije dodeljena'
+                      : 'Terapije nisu učitane',
+                  style: AppText.title,
+                ),
                 const SizedBox(height: 2),
                 Text(
-                  'Kada vam lekar propiše terapiju, biće prikazana ovde.',
+                  error ??
+                      'Kada vam lekar propiše terapiju, biće prikazana ovde.',
                   style: AppText.muted,
                 ),
               ],
@@ -179,7 +312,7 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
 
   Widget _buildChart(
     List<int> doses,
-    int dailyTotal,
+    List<int> dailyTotals,
     List<DateTime> dates,
     int taken,
     int total,
@@ -216,10 +349,15 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: List.generate(doses.length, (i) {
+                final dailyTotal = dailyTotals[i];
                 final takenToday = doses[i].clamp(0, dailyTotal).toInt();
                 final missed = dailyTotal - takenToday;
-                final takenHeight = 56 * takenToday / dailyTotal;
-                final missedHeight = 56 * missed / dailyTotal;
+                final takenHeight = dailyTotal == 0
+                    ? 0.0
+                    : 56 * takenToday / dailyTotal;
+                final missedHeight = dailyTotal == 0
+                    ? 0.0
+                    : 56 * missed / dailyTotal;
                 return Column(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [

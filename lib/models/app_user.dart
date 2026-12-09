@@ -13,12 +13,14 @@ class AppUser {
   final String name;
   final String email;
   final UserRole role;
+  final String phone;
 
   const AppUser({
     this.uid,
     required this.name,
     required this.email,
     required this.role,
+    this.phone = '',
   });
 
   factory AppUser.fromFirestore(String uid, Map<String, dynamic> data) {
@@ -36,7 +38,18 @@ class AppUser {
       throw const FormatException('Profil korisnika nije ispravno podešen.');
     }
 
-    return AppUser(uid: uid, name: name, email: email, role: role.first);
+    final phone = data['phone'];
+    if (phone != null && phone is! String) {
+      throw const FormatException('Telefon korisnika nije ispravno podešen.');
+    }
+
+    return AppUser(
+      uid: uid,
+      name: name,
+      email: email,
+      role: role.first,
+      phone: phone as String? ?? '',
+    );
   }
 
   Map<String, dynamic> toFirestore() => {
@@ -44,5 +57,6 @@ class AppUser {
     'name': name,
     'email': email,
     'role': role.name,
+    'phone': phone,
   };
 }

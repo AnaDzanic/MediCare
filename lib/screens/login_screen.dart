@@ -68,9 +68,9 @@ class _LoginScreenState extends State<LoginScreen> {
       final Widget next;
       if (user.role == UserRole.patient) {
         MockData.signInPatient(user.name, user.email);
-        next = const MainShell();
+        next = const MainShell(useFirestore: true);
       } else if (user.role == UserRole.doctor) {
-        next = DoctorDashboardScreen(doctorName: user.name);
+        next = DoctorDashboardScreen(doctorName: user.name, useFirestore: true);
       } else {
         next = const AdminScreen();
       }

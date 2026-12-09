@@ -1,12 +1,16 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import '../data/clinic_data_service.dart';
 import '../consts/app_colors.dart';
 import '../consts/app_text.dart';
 import '../widgets/app_card.dart';
 import '../widgets/page_header.dart';
 
 class WorkingHoursScreen extends StatefulWidget {
-  const WorkingHoursScreen({super.key});
+  final bool useFirestore;
+
+  const WorkingHoursScreen({super.key, this.useFirestore = false});
 
   @override
   State<WorkingHoursScreen> createState() => _WorkingHoursScreenState();
@@ -32,6 +36,56 @@ class _WorkingHoursScreenState extends State<WorkingHoursScreen> {
     7,
     const TimeOfDay(hour: 16, minute: 0),
   );
+  bool _isLoading = false;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.useFirestore) _loadAvailability();
+  }
+
+  Future<void> _loadAvailability() async {
+    setState(() => _isLoading = true);
+    try {
+      final data = await ClinicDataService.instance.readDoctorAvailability();
+      final saved = data?['availability'];
+      if (saved is List) {
+        for (
+          var index = 0;
+          index < saved.length && index < _days.length;
+          index++
+        ) {
+          final item = saved[index];
+          if (item is! Map) continue;
+          final enabled = item['enabled'];
+          final start = item['start'];
+          final end = item['end'];
+          if (enabled is bool) _enabled[index] = enabled;
+          if (start is String) _start[index] = _parseTime(start, _start[index]);
+          if (end is String) _end[index] = _parseTime(end, _end[index]);
+        }
+      }
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message ?? 'Radno vreme nije učitano.')),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  TimeOfDay _parseTime(String value, TimeOfDay fallback) {
+    final parts = value.split(':');
+    if (parts.length != 2) return fallback;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null || hour > 23 || minute > 59) {
+      return fallback;
+    }
+    return TimeOfDay(hour: hour, minute: minute);
+  }
 
   String _format(TimeOfDay time) {
     final hour = time.hour.toString().padLeft(2, '0');
@@ -54,11 +108,36 @@ class _WorkingHoursScreenState extends State<WorkingHoursScreen> {
     });
   }
 
-  void _save() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Radno vreme je sačuvano.')));
-    Navigator.of(context).pop();
+  Future<void> _save() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      if (widget.useFirestore) {
+        await ClinicDataService.instance.saveDoctorAvailability(
+          List.generate(
+            _days.length,
+            (index) => {
+              'day': _days[index],
+              'enabled': _enabled[index],
+              'start': _format(_start[index]),
+              'end': _format(_end[index]),
+            },
+          ),
+        );
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Radno vreme je sačuvano.')));
+      Navigator.of(context).pop();
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message ?? 'Radno vreme nije sačuvano.')),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
@@ -67,6 +146,7 @@ class _WorkingHoursScreenState extends State<WorkingHoursScreen> {
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
+          if (_isLoading) const LinearProgressIndicator(),
           const PageHeader(
             title: 'Radno vreme',
             subtitle: 'Pacijenti mogu da zakažu termin samo u ovim satima.',
@@ -127,7 +207,7 @@ class _WorkingHoursScreenState extends State<WorkingHoursScreen> {
                 }),
                 const SizedBox(height: 8),
                 ElevatedButton(
-                  onPressed: _save,
+                  onPressed: _isSaving || _isLoading ? null : _save,
                   child: const Text('Sačuvajte radno vreme'),
                 ),
               ],

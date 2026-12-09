@@ -1,5 +1,7 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import '../data/clinic_data_service.dart';
 import '../data/mock_data.dart';
 import '../models/appointment.dart';
 import '../models/doctor.dart';
@@ -14,8 +16,13 @@ import 'booking_success_screen.dart';
 
 class DoctorProfileScreen extends StatefulWidget {
   final Doctor doctor;
+  final bool useFirestore;
 
-  const DoctorProfileScreen({super.key, required this.doctor});
+  const DoctorProfileScreen({
+    super.key,
+    required this.doctor,
+    this.useFirestore = false,
+  });
 
   @override
   State<DoctorProfileScreen> createState() => _DoctorProfileScreenState();
@@ -56,24 +63,98 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
 
   int _dayIndex = 0;
   String? _slot;
+  bool _isBooking = false;
 
-  void _confirm() {
+  List<String> get _availableSlots {
+    final doctor = widget.doctor;
+    Iterable<String> slots = doctor.slots;
+    if (doctor.availability.isNotEmpty) {
+      final dayName = _dayNames[_days[_dayIndex].weekday - 1];
+      final dayAvailability = doctor.availability.where(
+        (day) => day['day'] == dayName && day['enabled'] == true,
+      );
+      if (dayAvailability.isEmpty) return const [];
+      final availability = dayAvailability.first;
+      final start = _minutes(availability['start'] as String?);
+      final end = _minutes(availability['end'] as String?);
+      if (start == null || end == null) return const [];
+      slots = slots.where((slot) {
+        final time = _minutes(slot);
+        return time != null && time >= start && time < end;
+      });
+    }
+
+    final isToday = DateUtils.isSameDay(_days[_dayIndex], DateTime.now());
+    final currentMinutes = TimeOfDay.now().hour * 60 + TimeOfDay.now().minute;
+    return slots.where((slot) {
+      final time = _minutes(slot);
+      return time != null && (!isToday || time > currentMinutes);
+    }).toList();
+  }
+
+  int? _minutes(String? time) {
+    if (time == null) return null;
+    final parts = time.split(':');
+    if (parts.length != 2) return null;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null || hour > 23 || minute > 59) {
+      return null;
+    }
+    return hour * 60 + minute;
+  }
+
+  Future<void> _confirm() async {
+    final selectedDay = _days[_dayIndex];
+    final timeParts = _slot!.split(':');
+    final scheduledAt = DateTime(
+      selectedDay.year,
+      selectedDay.month,
+      selectedDay.day,
+      int.parse(timeParts[0]),
+      int.parse(timeParts[1]),
+    );
     final appointment = Appointment(
+      scheduledAt: scheduledAt,
       doctorName: widget.doctor.name,
       title: '${widget.doctor.specialty} – pregled',
-      dateLabel: _fullDate(_days[_dayIndex]),
+      dateLabel: _fullDate(selectedDay),
       time: _slot!,
       upcoming: true,
       status: 'Potvrđeno',
     );
 
-    MockData.appointments.add(appointment);
+    if (_isBooking) return;
+    setState(() => _isBooking = true);
+    try {
+      if (widget.useFirestore) {
+        await ClinicDataService.instance.bookAppointment(
+          doctor: widget.doctor,
+          appointment: appointment,
+          patientName: MockData.patientName,
+        );
+      } else {
+        MockData.appointments.add(appointment);
+      }
 
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => BookingSuccessScreen(appointment: appointment),
-      ),
-    );
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => BookingSuccessScreen(appointment: appointment),
+        ),
+      );
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message ?? 'Termin nije sačuvan.')),
+      );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _isBooking = false);
+    }
   }
 
   @override
@@ -141,7 +222,10 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                           label:
                               '${_dayNames[_days[i].weekday - 1]}\n${_days[i].day}. ${_months[_days[i].month - 1].substring(0, 3)}',
                           selected: _dayIndex == i,
-                          onTap: () => setState(() => _dayIndex = i),
+                          onTap: () => setState(() {
+                            _dayIndex = i;
+                            _slot = null;
+                          }),
                         ),
                       );
                     }),
@@ -153,7 +237,7 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: doctor.slots.map((slot) {
+                  children: _availableSlots.map((slot) {
                     return ChoiceBox(
                       label: slot,
                       selected: _slot == slot,
@@ -161,6 +245,11 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                     );
                   }).toList(),
                 ),
+                if (_availableSlots.isEmpty)
+                  const Text(
+                    'Nema slobodnih termina u radno vreme za ovaj dan.',
+                    style: AppText.muted,
+                  ),
               ],
             ),
           ),
@@ -170,9 +259,14 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
           child: ElevatedButton(
-            onPressed: _slot == null ? null : _confirm,
+            onPressed:
+                _slot == null || _isBooking || !_availableSlots.contains(_slot)
+                ? null
+                : _confirm,
             child: Text(
-              _slot == null
+              _isBooking
+                  ? 'Čuvanje termina…'
+                  : _slot == null
                   ? 'Izaberite vreme termina'
                   : 'Potvrdite termin · $_slot',
             ),

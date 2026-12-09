@@ -1,5 +1,7 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import '../data/clinic_data_service.dart';
 import '../data/mock_data.dart';
 import '../models/appointment.dart';
 import '../consts/app_colors.dart';
@@ -11,7 +13,9 @@ import '../widgets/segmented_tabs.dart';
 import '../widgets/status_chip.dart';
 
 class AppointmentsScreen extends StatefulWidget {
-  const AppointmentsScreen({super.key});
+  final bool useFirestore;
+
+  const AppointmentsScreen({super.key, this.useFirestore = false});
 
   @override
   State<AppointmentsScreen> createState() => _AppointmentsScreenState();
@@ -45,20 +49,63 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
     );
 
     if (confirmed == true) {
-      setState(() => MockData.appointments.remove(appointment));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Termin je otkazan.')));
+      try {
+        if (widget.useFirestore) {
+          await ClinicDataService.instance.cancelAppointment(appointment);
+        } else {
+          setState(() => MockData.appointments.remove(appointment));
+        }
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Termin je otkazan.')));
+      } on FirebaseException catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message ?? 'Otkazivanje nije uspjelo.')),
+        );
+      } on StateError catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final showUpcoming = _tab == 0;
-    final items = MockData.appointments
-        .where((a) => a.upcoming == showUpcoming)
-        .toList();
+    if (widget.useFirestore) {
+      return StreamBuilder<List<Appointment>>(
+        stream: ClinicDataService.instance.watchPatientAppointments(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _buildContent(
+              const [],
+              showUpcoming: _tab == 0,
+              error: 'Nije moguće učitati termine.',
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return _buildContent(snapshot.data!, showUpcoming: _tab == 0);
+        },
+      );
+    }
 
+    final showUpcoming = _tab == 0;
+    return _buildContent(MockData.appointments, showUpcoming: showUpcoming);
+  }
+
+  Widget _buildContent(
+    List<Appointment> appointments, {
+    required bool showUpcoming,
+    String? error,
+  }) {
+    final items = appointments
+        .where((appointment) => appointment.upcoming == showUpcoming)
+        .toList();
     return Scaffold(
       body: ListView(
         padding: EdgeInsets.zero,
@@ -78,7 +125,10 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
                   onChanged: (i) => setState(() => _tab = i),
                 ),
                 const SizedBox(height: 20),
-                if (items.isEmpty) _buildEmpty(showUpcoming),
+                if (error != null)
+                  Center(child: Text(error, style: AppText.muted))
+                else if (items.isEmpty)
+                  _buildEmpty(showUpcoming),
                 ...items.map(_buildCard),
               ],
             ),

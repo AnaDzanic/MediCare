@@ -153,6 +153,7 @@ class MockData {
   ];
 
   static const List<int> _demoWeekDoses = [2, 2, 1, 2, 2, 2, 1];
+  static List<int> get demoWeekDoses => List.unmodifiable(_demoWeekDoses);
 
   static final Map<String, List<Appointment>> _appointmentsByUser = {
     demoEmail: _demoAppointments,
@@ -170,6 +171,10 @@ class MockData {
       _therapiesByUser.putIfAbsent(patientEmail, () => []);
   static List<RecordEntry> get records =>
       _recordsByUser.putIfAbsent(patientEmail, () => []);
+  static List<Appointment> get demoAppointments =>
+      List.unmodifiable(_demoAppointments);
+  static List<Therapy> get demoTherapies => List.unmodifiable(_demoTherapies);
+  static List<RecordEntry> get demoRecords => List.unmodifiable(_demoRecords);
 
   static List<int> get weekDoses {
     final therapies = MockData.therapies;

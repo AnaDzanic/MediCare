@@ -13,7 +13,9 @@ import '../widgets/app_card.dart';
 import 'record_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  final bool useFirestore;
+
+  const ProfileScreen({super.key, this.useFirestore = false});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -30,6 +32,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
     text: '064 123 4567',
   );
   bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.useFirestore) _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final user = await AuthService.instance.getCurrentProfile();
+      if (!mounted) return;
+      setState(() {
+        _nameController.text = user.name;
+        _emailController.text = user.email;
+        _phoneController.text = user.phone;
+        MockData.signInPatient(user.name, user.email);
+      });
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message ?? 'Profil nije moguće učitati.')),
+      );
+    } on UserProfileMissingException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profil korisnika nije pronađen.')),
+      );
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    }
+  }
 
   @override
   void dispose() {
@@ -51,7 +86,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     setState(() => _isSaving = true);
     try {
-      await AuthService.instance.updatePatientName(name);
+      if (widget.useFirestore) {
+        await AuthService.instance.updatePatientProfile(
+          name: name,
+          phone: _phoneController.text,
+        );
+      } else {
+        await AuthService.instance.updatePatientName(name);
+      }
       MockData.signInPatient(name, email);
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -114,7 +156,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => const RecordScreen(showBack: true),
+                        builder: (_) => RecordScreen(
+                          showBack: true,
+                          useFirestore: widget.useFirestore,
+                        ),
                       ),
                     );
                   },

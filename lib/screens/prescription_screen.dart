@@ -1,8 +1,12 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import '../data/clinic_data_service.dart';
 import '../data/mock_data.dart';
 import '../consts/app_colors.dart';
 import '../consts/app_text.dart';
+import '../models/record_entry.dart';
+import '../models/therapy.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/page_header.dart';
@@ -11,8 +15,17 @@ import '../widgets/segmented_tabs.dart';
 
 class PrescriptionScreen extends StatefulWidget {
   final String patientName;
+  final String? patientUid;
+  final String? doctorName;
+  final bool useFirestore;
 
-  const PrescriptionScreen({super.key, required this.patientName});
+  const PrescriptionScreen({
+    super.key,
+    required this.patientName,
+    this.patientUid,
+    this.doctorName,
+    this.useFirestore = false,
+  });
 
   @override
   State<PrescriptionScreen> createState() => _PrescriptionScreenState();
@@ -26,6 +39,7 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
 
   int _frequency = 0;
   int _duration = 1;
+  bool _isSaving = false;
   @override
   void dispose() {
     _diagnosisController.dispose();
@@ -35,7 +49,7 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (_diagnosisController.text.trim().isEmpty ||
         _drugController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -44,28 +58,120 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Nalaz i terapija su sačuvani u kartonu pacijenta ${widget.patientName}.',
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      if (widget.useFirestore) {
+        final patientUid = widget.patientUid;
+        if (patientUid == null) {
+          throw StateError('Nedostaje Firebase nalog pacijenta.');
+        }
+        await ClinicDataService.instance.savePrescription(
+          patientUid: patientUid,
+          doctorName: widget.doctorName ?? MockData.doctorName,
+          diagnosis: _diagnosisController.text,
+          note: _noteController.text,
+          therapyName: _drugController.text,
+          instruction:
+              '${_doseController.text.trim()} · ${_frequency + 1}× dnevno',
+          time: '08:00',
+          durationDays: const [7, 14, 30][_duration],
+        );
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Nalaz i terapija su sačuvani u kartonu pacijenta ${widget.patientName}.',
+          ),
         ),
-      ),
-    );
-    Navigator.of(context).pop();
+      );
+      Navigator.of(context).pop();
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message ?? 'Nalaz i terapija nisu sačuvani.'),
+        ),
+      );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.useFirestore) {
+      final patientUid = widget.patientUid;
+      if (patientUid == null) {
+        return _buildScreen(
+          const [],
+          const [],
+          error: 'Nedostaje Firebase nalog pacijenta.',
+        );
+      }
+      return StreamBuilder<List<RecordEntry>>(
+        stream: ClinicDataService.instance.watchRecords(patientUid),
+        builder: (context, recordsSnapshot) {
+          if (recordsSnapshot.hasError) {
+            return _buildScreen(
+              const [],
+              const [],
+              error: 'Nije moguće učitati istoriju pacijenta.',
+            );
+          }
+          if (!recordsSnapshot.hasData) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return StreamBuilder<List<Therapy>>(
+            stream: ClinicDataService.instance.watchTherapies(patientUid),
+            builder: (context, therapiesSnapshot) {
+              if (therapiesSnapshot.hasError) {
+                return _buildScreen(
+                  recordsSnapshot.data!,
+                  const [],
+                  error: 'Nije moguće učitati terapije pacijenta.',
+                );
+              }
+              if (!therapiesSnapshot.hasData) {
+                return const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                );
+              }
+              return _buildScreen(
+                recordsSnapshot.data!,
+                therapiesSnapshot.data!,
+              );
+            },
+          );
+        },
+      );
+    }
+
     final records = MockData.recordsForPatient(widget.patientName);
     final therapies = MockData.therapiesForPatient(widget.patientName);
+    return _buildScreen(records, therapies);
+  }
 
+  Widget _buildScreen(
+    List<RecordEntry> records,
+    List<Therapy> therapies, {
+    String? error,
+  }) {
     return Scaffold(
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
           PageHeader(
             title: 'Nalaz i terapija',
-            subtitle: 'Pacijent: ${widget.patientName}',
+            subtitle: error ?? 'Pacijent: ${widget.patientName}',
             showBack: true,
           ),
           Padding(
@@ -74,7 +180,9 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SectionTitle('Prethodna istorija pacijenta'),
-                if (records.isEmpty && therapies.isEmpty)
+                if (error != null)
+                  Text(error, style: AppText.muted)
+                else if (records.isEmpty && therapies.isEmpty)
                   const AppCard(
                     child: Text(
                       'Za ovog pacijenta još nema evidentirane istorije bolesti ni terapije.',
@@ -193,8 +301,14 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton(
-                  onPressed: _save,
-                  child: const Text('Sačuvajte nalaz i terapiju'),
+                  onPressed: _isSaving ? null : _save,
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Sačuvajte nalaz i terapiju'),
                 ),
               ],
             ),
