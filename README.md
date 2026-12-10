@@ -51,6 +51,11 @@ The Firestore collections are:
 - `doctors/{doctorUid}`: public doctor details and availability
 - `migrations/demo_data_v1`: one-time demo import marker
 
+Appointment payment tracking is offline only. An administrator can mark an
+appointment as paid by cash or card at the clinic; patients can see whether the
+payment was recorded. No payment is processed online and no prices or card
+details are stored.
+
 Doctor and administrator accounts are created by an administrator in Firebase
 Authentication and Firestore Console. Use the Authentication UID as the
 `users/{uid}` document ID and set `uid`, `name`, `email`, and `role` (`doctor`

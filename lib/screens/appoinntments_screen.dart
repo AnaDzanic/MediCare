@@ -208,6 +208,18 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
                 Text('${a.dateLabel} · ${a.time}', style: AppText.body),
               ],
             ),
+            const SizedBox(height: 8),
+            Text(
+              a.paymentStatus == 'paid' ? 'Plaćanje u ordinaciji evidentirano' : 'Plaćanje se obavlja u ordinaciji · uplata još nije evidentirana',
+              style: AppText.muted,
+            ),
+            if (a.paymentStatus == 'paid' && a.paymentMethod != null)
+              Text(
+                a.paymentMethod == 'cash'
+                    ? 'Način plaćanja: gotovina'
+                    : 'Način plaćanja: kartica u ordinaciji',
+                style: AppText.muted,
+              ),
             const SizedBox(height: 14),
             if (a.upcoming)
               OutlinedButton(

@@ -12,6 +12,9 @@ class Appointment {
   final String time;
   final bool upcoming;
   final String status;
+  final String paymentStatus;
+  final String? paymentMethod;
+  final DateTime? paidAt;
 
   const Appointment({
     this.id,
@@ -25,10 +28,14 @@ class Appointment {
     required this.time,
     required this.upcoming,
     required this.status,
+    this.paymentStatus = 'not_recorded',
+    this.paymentMethod,
+    this.paidAt,
   });
 
   factory Appointment.fromFirestore(String id, Map<String, dynamic> data) {
     final scheduledAt = data['scheduledAt'];
+    final paidAt = data['paidAt'];
     return Appointment(
       id: id,
       patientUid: data['patientUid'] as String?,
@@ -41,6 +48,9 @@ class Appointment {
       time: data['time'] as String? ?? '',
       upcoming: data['upcoming'] as bool? ?? false,
       status: data['status'] as String? ?? '',
+      paymentStatus: data['paymentStatus'] as String? ?? 'not_recorded',
+      paymentMethod: data['paymentMethod'] as String?,
+      paidAt: paidAt is Timestamp ? paidAt.toDate() : null,
     );
   }
 
@@ -55,5 +65,8 @@ class Appointment {
     'time': time,
     'upcoming': upcoming,
     'status': status,
+    'paymentStatus': paymentStatus,
+    'paymentMethod': paymentMethod,
+    'paidAt': paidAt,
   };
 }

@@ -81,6 +81,24 @@ class ClinicDataService {
         );
   }
 
+  Stream<List<Appointment>> watchAllAppointments() {
+    return _appointments.snapshots().map(
+      (snapshot) =>
+          snapshot.docs
+              .map((doc) => Appointment.fromFirestore(doc.id, doc.data()))
+              .toList()
+            ..sort((first, second) {
+              if (first.paymentStatus != second.paymentStatus) {
+                return first.paymentStatus == 'not_recorded' ? -1 : 1;
+              }
+              final firstDate = first.scheduledAt;
+              final secondDate = second.scheduledAt;
+              if (firstDate == null || secondDate == null) return 0;
+              return secondDate.compareTo(firstDate);
+            }),
+    );
+  }
+
   Future<String> bookAppointment({
     required Doctor doctor,
     required Appointment appointment,
@@ -98,21 +116,29 @@ class ClinicDataService {
         .doc(patientUid)
         .collection('careTeam')
         .doc(doctorUid);
-    final batch = _firestore.batch();
+    await _firestore.runTransaction((transaction) async {
+      final careTeamSnapshot = await transaction.get(careTeamRef);
+      if (careTeamSnapshot.exists) {
+        final linkedDoctorUid = careTeamSnapshot.data()?['doctorUid'];
+        if (linkedDoctorUid != doctorUid) {
+          throw StateError('Veza sa izabranim lekarom nije ispravno podešena.');
+        }
+      } else {
+        transaction.set(careTeamRef, {
+          'doctorUid': doctorUid,
+          'grantedAt': FieldValue.serverTimestamp(),
+        });
+      }
 
-    batch.set(careTeamRef, {
-      'doctorUid': doctorUid,
-      'grantedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-    batch.set(appointmentRef, {
-      ...appointment.toFirestore(),
-      'patientUid': patientUid,
-      'doctorUid': doctorUid,
-      'patientName': patientName,
-      'scheduledAt': appointment.scheduledAt,
-      'createdAt': FieldValue.serverTimestamp(),
+      transaction.set(appointmentRef, {
+        ...appointment.toFirestore(),
+        'patientUid': patientUid,
+        'doctorUid': doctorUid,
+        'patientName': patientName,
+        'scheduledAt': appointment.scheduledAt,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
     });
-    await batch.commit();
     return appointmentRef.id;
   }
 
@@ -122,6 +148,26 @@ class ClinicDataService {
     await _appointments.doc(id).update({
       'status': 'Otkazano',
       'upcoming': false,
+    });
+  }
+
+  Future<void> recordAppointmentPayment({
+    required Appointment appointment,
+    required String method,
+  }) async {
+    final id = appointment.id;
+    if (id == null) {
+      throw StateError('Termin nema Firebase identifikator.');
+    }
+    if (method != 'cash' && method != 'card') {
+      throw ArgumentError.value(method, 'method', 'Nepoznat način plaćanja.');
+    }
+
+    await _appointments.doc(id).update({
+      'paymentStatus': 'paid',
+      'paymentMethod': method,
+      'paidAt': FieldValue.serverTimestamp(),
+      'paymentRecordedByUid': currentUid,
     });
   }
 

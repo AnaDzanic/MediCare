@@ -145,9 +145,11 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
       );
     } on FirebaseException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message ?? 'Termin nije sačuvan.')),
-      );
+      final message = error.code == 'permission-denied'
+          ? 'Firebase je odbio zakazivanje. Proveri da li su objavljena najnovija Firestore pravila i da li profil pacijenta ima ulogu patient, a izabrani lekar doctor. Detalji: ${error.message ?? error.code}'
+          : error.message ?? 'Termin nije sačuvan.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     } on StateError catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)

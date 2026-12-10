@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../data/auth_service.dart';
 import '../data/clinic_data_service.dart';
+import '../models/appointment.dart';
 import '../models/app_user.dart';
 import '../consts/app_text.dart';
 import '../widgets/app_card.dart';
@@ -13,8 +14,9 @@ import 'login_screen.dart';
 
 class AdminScreen extends StatefulWidget {
   final Stream<List<AppUser>>? usersStream;
+  final Stream<List<Appointment>>? appointmentsStream;
 
-  const AdminScreen({super.key, this.usersStream});
+  const AdminScreen({super.key, this.usersStream, this.appointmentsStream});
 
   @override
   State<AdminScreen> createState() => _AdminScreenState();
@@ -23,12 +25,70 @@ class AdminScreen extends StatefulWidget {
 class _AdminScreenState extends State<AdminScreen> {
   int _tab = 0;
   bool _isMigrating = false;
+  bool _isRecordingPayment = false;
   late final Stream<List<AppUser>> _usersStream;
+  late final Stream<List<Appointment>> _appointmentsStream =
+      widget.appointmentsStream ??
+      ClinicDataService.instance.watchAllAppointments();
 
   @override
   void initState() {
     super.initState();
     _usersStream = widget.usersStream ?? AuthService.instance.watchUsers();
+  }
+
+  Future<void> _recordPayment(Appointment appointment) async {
+    final method = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Evidentirati uplatu?'),
+        content: const Text(
+          'Označi uplatu kao obavljenu u ordinaciji. Ova aplikacija ne naplaćuje online.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Otkaži'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('cash'),
+            child: const Text('Gotovina'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('card'),
+            child: const Text('Kartica u ordinaciji'),
+          ),
+        ],
+      ),
+    );
+    if (method == null || !mounted) return;
+
+    setState(() => _isRecordingPayment = true);
+    try {
+      await ClinicDataService.instance.recordAppointmentPayment(
+        appointment: appointment,
+        method: method,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Uplata je evidentirana.')));
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.message ?? 'Uplata nije mogla biti evidentirana.',
+          ),
+        ),
+      );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _isRecordingPayment = false);
+    }
   }
 
   Future<void> _logout() async {
@@ -133,6 +193,9 @@ class _AdminScreenState extends State<AdminScreen> {
           final doctorCount = all
               .where((user) => user.role == UserRole.doctor)
               .length;
+          if (_tab == 2) {
+            return _buildPaymentsPage(all.length, doctorCount);
+          }
           final shown = _tab == 0
               ? all
               : all.where((user) => user.role == UserRole.doctor).toList();
@@ -155,7 +218,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SegmentedTabs(
-                      labels: const ['Svi korisnici', 'Lekari'],
+                      labels: const ['Svi korisnici', 'Lekari', 'Plaćanja'],
                       selected: _tab,
                       onChanged: (i) => setState(() => _tab = i),
                     ),
@@ -219,6 +282,121 @@ class _AdminScreenState extends State<AdminScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildPaymentsPage(int userCount, int doctorCount) {
+    return Scaffold(
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          PageHeader(
+            title: 'Evidencija plaćanja',
+            subtitle: 'Pregled uplata obavljenih u ordinaciji',
+            trailing: HeaderIconButton(
+              icon: Icons.logout_rounded,
+              onTap: _logout,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SegmentedTabs(
+                  labels: const ['Svi korisnici', 'Lekari', 'Plaćanja'],
+                  selected: _tab,
+                  onChanged: (index) => setState(() => _tab = index),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '$userCount korisnika · $doctorCount lekara',
+                  style: AppText.muted,
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Evidencija je informativna: novac se ne naplaćuje kroz aplikaciju, a cene se ne čuvaju.',
+                  style: AppText.muted,
+                ),
+                const SizedBox(height: 16),
+                StreamBuilder<List<Appointment>>(
+                  stream: _appointmentsStream,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return Text(
+                        'Termini i uplate nisu učitani: ${snapshot.error}',
+                        style: AppText.muted,
+                      );
+                    }
+                    if (!snapshot.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    if (snapshot.data!.isEmpty) {
+                      return const Text(
+                        'Još nema termina za prikaz.',
+                        style: AppText.muted,
+                      );
+                    }
+                    return Column(
+                      children: snapshot.data!.map(_buildPaymentCard).toList(),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentCard(Appointment appointment) {
+    final paid = appointment.paymentStatus == 'paid';
+    final paidAt = appointment.paidAt?.toLocal();
+    final method = appointment.paymentMethod == 'cash'
+        ? 'Gotovina'
+        : appointment.paymentMethod == 'card'
+        ? 'Kartica u ordinaciji'
+        : null;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(appointment.patientName ?? 'Pacijent', style: AppText.title),
+            const SizedBox(height: 4),
+            Text(
+              '${appointment.doctorName} · ${appointment.dateLabel} · ${appointment.time}',
+              style: AppText.muted,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              paid
+                  ? 'Plaćeno${method == null ? '' : ' · $method'}'
+                  : 'Uplata nije evidentirana',
+              style: AppText.body,
+            ),
+            if (paidAt != null)
+              Text(
+                'Evidentirano ${paidAt.day.toString().padLeft(2, '0')}.'
+                '${paidAt.month.toString().padLeft(2, '0')}.'
+                '${paidAt.year}. u '
+                '${paidAt.hour.toString().padLeft(2, '0')}:'
+                '${paidAt.minute.toString().padLeft(2, '0')}',
+                style: AppText.muted,
+              ),
+            if (!paid)
+              OutlinedButton(
+                onPressed: _isRecordingPayment
+                    ? null
+                    : () => _recordPayment(appointment),
+                child: const Text('Evidentiraj uplatu u ordinaciji'),
+              ),
+          ],
+        ),
       ),
     );
   }

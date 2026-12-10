@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medicare/consts/app_colors.dart';
 import 'package:medicare/data/mock_data.dart';
+import 'package:medicare/models/appointment.dart';
 import 'package:medicare/models/app_user.dart';
 import 'package:medicare/models/doctor.dart';
 import 'package:medicare/screens/admin_screen.dart';
@@ -81,6 +82,34 @@ void main() {
     expect(user.toFirestore().containsKey('password'), isFalse);
   });
 
+  test(
+    'Appointment payment fields default to unrecorded and map from Firestore',
+    () {
+      final unrecorded = Appointment.fromFirestore('appointment-1', {
+        'doctorName': 'Dr Ana Petrović',
+        'title': 'Pregled',
+        'dateLabel': '10. decembar',
+        'time': '10:00',
+        'upcoming': true,
+        'status': 'Potvrđeno',
+      });
+      final paid = Appointment.fromFirestore('appointment-2', {
+        'doctorName': 'Dr Ana Petrović',
+        'title': 'Pregled',
+        'dateLabel': '10. decembar',
+        'time': '10:00',
+        'upcoming': false,
+        'status': 'Završeno',
+        'paymentStatus': 'paid',
+        'paymentMethod': 'cash',
+      });
+
+      expect(unrecorded.paymentStatus, 'not_recorded');
+      expect(paid.paymentStatus, 'paid');
+      expect(paid.paymentMethod, 'cash');
+    },
+  );
+
   testWidgets('Admin screen displays Firestore users and filters doctors', (
     tester,
   ) async {
@@ -112,6 +141,64 @@ void main() {
 
     expect(find.text('Dr Marko Jovanović'), findsOneWidget);
     expect(find.text('Ana Marić'), findsNothing);
+  });
+
+  testWidgets('Admin can view offline appointment payment status', (
+    tester,
+  ) async {
+    final users = [
+      const AppUser(
+        uid: 'admin-uid',
+        name: 'Administrator',
+        email: 'admin@medicare.rs',
+        role: UserRole.admin,
+      ),
+    ];
+    final appointments = [
+      const Appointment(
+        id: 'unpaid-appointment',
+        patientName: 'Ana Marić',
+        doctorName: 'Dr Ana Petrović',
+        title: 'Pregled',
+        dateLabel: '10. decembar',
+        time: '10:00',
+        upcoming: true,
+        status: 'Potvrđeno',
+      ),
+      const Appointment(
+        id: 'paid-appointment',
+        patientName: 'Petar Ilić',
+        doctorName: 'Dr Marko Jovanović',
+        title: 'Pregled',
+        dateLabel: '9. decembar',
+        time: '09:00',
+        upcoming: false,
+        status: 'Završeno',
+        paymentStatus: 'paid',
+        paymentMethod: 'cash',
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdminScreen(
+          usersStream: Stream.value(users),
+          appointmentsStream: Stream.value(appointments),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plaćanja'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ana Marić'), findsOneWidget);
+    expect(find.text('Uplata nije evidentirana'), findsOneWidget);
+    expect(find.text('Evidentiraj uplatu u ordinaciji'), findsOneWidget);
+    expect(find.text('Plaćeno · Gotovina'), findsOneWidget);
+    expect(
+      find.textContaining('novac se ne naplaćuje kroz aplikaciju'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Doctor can see a patient illness and therapy history', (
