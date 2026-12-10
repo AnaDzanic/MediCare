@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import '../models/app_user.dart';
+import '../models/doctor.dart';
 
 class AuthService {
   AuthService({FirebaseAuth? auth, FirebaseFirestore? firestore})
@@ -45,6 +47,101 @@ class AuthService {
     } on FirebaseException {
       await firebaseUser.delete();
       rethrow;
+    }
+
+    return user;
+  }
+
+  Future<AppUser> registerDoctor({
+    required String name,
+    required String email,
+    required String password,
+    required String specialty,
+    required String clinic,
+    required String city,
+    required String about,
+    required String workHours,
+    String phone = '',
+  }) async {
+    const registrationAppName = 'medicareDoctorRegistration';
+    FirebaseApp registrationApp;
+    if (Firebase.apps.any((app) => app.name == registrationAppName)) {
+      registrationApp = Firebase.app(registrationAppName);
+    } else {
+      registrationApp = await Firebase.initializeApp(
+        name: registrationAppName,
+        options: Firebase.app().options,
+      );
+    }
+    final registrationAuth = FirebaseAuth.instanceFor(app: registrationApp);
+
+    final credential = await registrationAuth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    final firebaseUser = credential.user;
+    if (firebaseUser == null) {
+      throw StateError('Firebase nije vratio kreirani nalog lekara.');
+    }
+
+    final normalizedName = name.trim().startsWith('Dr ')
+        ? name.trim()
+        : 'Dr ${name.trim()}';
+    final user = AppUser(
+      uid: firebaseUser.uid,
+      name: normalizedName,
+      email: (firebaseUser.email ?? email.trim()).toLowerCase(),
+      role: UserRole.doctor,
+      phone: phone.trim(),
+    );
+    final doctor = Doctor(
+      uid: firebaseUser.uid,
+      name: normalizedName,
+      specialty: specialty.trim(),
+      clinic: clinic.trim(),
+      city: city.trim(),
+      about: about.trim(),
+      workHours: workHours.trim(),
+      rating: 0,
+      reviews: 0,
+      years: 0,
+      slots: const [
+        '09:00',
+        '09:30',
+        '10:00',
+        '10:30',
+        '11:00',
+        '11:30',
+        '12:00',
+        '12:30',
+        '13:00',
+        '13:30',
+        '14:00',
+        '14:30',
+        '15:00',
+        '15:30',
+        '16:00',
+      ],
+    );
+
+    final batch = _firestore.batch();
+    batch.set(_users.doc(firebaseUser.uid), {
+      ...user.toFirestore(),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    batch.set(_firestore.collection('doctors').doc(firebaseUser.uid), {
+      ...doctor.toFirestore(),
+      'uid': firebaseUser.uid,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    try {
+      await batch.commit();
+    } on FirebaseException {
+      await firebaseUser.delete();
+      rethrow;
+    } finally {
+      await registrationAuth.signOut();
     }
 
     return user;

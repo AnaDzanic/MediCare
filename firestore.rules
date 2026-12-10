@@ -32,7 +32,10 @@ service cloud.firestore {
       allow list: if isAdmin();
 
       allow create: if signedIn()
-        && request.auth.uid == userId
+        && ((request.auth.uid == userId
+          && request.resource.data.role == 'patient')
+          || (isAdmin()
+          && request.resource.data.role == 'doctor'))
         && request.resource.data.keys().hasAll([
           'uid',
           'name',
@@ -49,8 +52,10 @@ service cloud.firestore {
           'phone'
         ])
         && request.resource.data.uid == userId
-        && request.resource.data.email == request.auth.token.email
-        && request.resource.data.role == 'patient'
+        && ((request.resource.data.role == 'patient'
+          && request.resource.data.email == request.auth.token.email)
+          || (isAdmin()
+          && request.resource.data.role == 'doctor'))
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && (!request.resource.data.keys().hasAny(['phone'])

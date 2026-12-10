@@ -10,6 +10,7 @@ import '../widgets/app_card.dart';
 import '../widgets/avatar_circle.dart';
 import '../widgets/page_header.dart';
 import '../widgets/segmented_tabs.dart';
+import 'add_user_screen.dart';
 import 'login_screen.dart';
 
 class AdminScreen extends StatefulWidget {
@@ -223,6 +224,20 @@ class _AdminScreenState extends State<AdminScreen> {
                       onChanged: (i) => setState(() => _tab = i),
                     ),
                     const SizedBox(height: 20),
+                    if (_tab == 1) ...[
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const AddUserScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                        label: const Text('Dodaj lekara'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     if (shown.isEmpty)
                       const Padding(
                         padding: EdgeInsets.only(top: 24),
@@ -259,11 +274,6 @@ class _AdminScreenState extends State<AdminScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Dodavanje i dodjela uloga ljekarima i administratorima rade se kroz Firebase Console.',
-                      style: AppText.muted,
-                    ),
-                    const SizedBox(height: 12),
                     OutlinedButton(
                       onPressed: _isMigrating
                           ? null
