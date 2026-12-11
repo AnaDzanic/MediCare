@@ -145,6 +145,36 @@ class RecordScreen extends StatelessWidget {
                                   Text(entry.diagnosis, style: AppText.title),
                                   const SizedBox(height: 6),
                                   Text(entry.note, style: AppText.body),
+                                  if (entry.followUpSpecialty.isNotEmpty ||
+                                      entry.followUpAt != null ||
+                                      entry
+                                          .followUpRecommendation
+                                          .isNotEmpty) ...[
+                                    const SizedBox(height: 10),
+                                    const Text(
+                                      'Kontrolni pregled',
+                                      style: AppText.label,
+                                    ),
+                                    if (entry.followUpSpecialty.isNotEmpty)
+                                      Text(
+                                        'Specijalnost: ${entry.followUpSpecialty}',
+                                        style: AppText.muted,
+                                      ),
+                                    if (entry.followUpAt != null)
+                                      Text(
+                                        'Preporučena kontrola: '
+                                        '${entry.followUpAt!.day.toString().padLeft(2, '0')}.'
+                                        '${entry.followUpAt!.month.toString().padLeft(2, '0')}.'
+                                        '${entry.followUpAt!.year}.',
+                                        style: AppText.muted,
+                                      ),
+                                    if (entry.followUpRecommendation.isNotEmpty)
+                                      Text(
+                                        'Dodatna preporuka: '
+                                        '${entry.followUpRecommendation}',
+                                        style: AppText.muted,
+                                      ),
+                                  ],
                                   const SizedBox(height: 8),
                                   Text(
                                     '${entry.doctorName} · Beleška lekara',

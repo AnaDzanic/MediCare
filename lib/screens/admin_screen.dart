@@ -26,6 +26,7 @@ class AdminScreen extends StatefulWidget {
 class _AdminScreenState extends State<AdminScreen> {
   int _tab = 0;
   bool _isMigrating = false;
+  bool _isBackfillingSlots = false;
   bool _isRecordingPayment = false;
   late final Stream<List<AppUser>> _usersStream;
   late final Stream<List<Appointment>> _appointmentsStream =
@@ -153,6 +154,51 @@ class _AdminScreenState extends State<AdminScreen> {
           .showSnackBar(SnackBar(content: Text(error.message)));
     } finally {
       if (mounted) setState(() => _isMigrating = false);
+    }
+  }
+
+  Future<void> _backfillAppointmentSlots() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Ažurirati zauzete termine?'),
+        content: const Text(
+          'Označi postojeće buduće termine kao zauzete kako ih drugi pacijenti '
+          'ne bi mogli ponovo rezervisati. Može se bezbedno pokrenuti više puta.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Otkaži'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Ažuriraj termine'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isBackfillingSlots = true);
+    try {
+      final count = await ClinicDataService.instance
+          .backfillBookedAppointmentSlots();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Označeno je $count zauzetih termina.')),
+      );
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.message ?? 'Zauzeti termini nisu mogli biti ažurirani.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isBackfillingSlots = false);
     }
   }
 
@@ -285,6 +331,19 @@ class _AdminScreenState extends State<AdminScreen> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Text('Prebacite početne demo podatke'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: _isBackfillingSlots
+                          ? null
+                          : _backfillAppointmentSlots,
+                      child: _isBackfillingSlots
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Ažurirajte postojeće zauzete termine'),
                     ),
                   ],
                 ),

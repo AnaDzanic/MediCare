@@ -433,9 +433,23 @@ class _TherapiesScreenState extends State<TherapiesScreen> {
                   Text(therapy.name, style: AppText.title),
                   const SizedBox(height: 2),
                   Text(
-                    '${therapy.instruction} · ${therapy.time}',
+                    therapy.dose.isEmpty
+                        ? '${therapy.instruction} · ${therapy.time}'
+                        : '${therapy.dose} · ${therapy.frequency} · '
+                              '${therapy.administrationRoute} · ${therapy.time}',
                     style: AppText.muted,
                   ),
+                  if (therapy.durationDays != null ||
+                      therapy.description.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    if (therapy.durationDays != null)
+                      Text(
+                        'Trajanje: ${therapy.durationDays} dana',
+                        style: AppText.muted,
+                      ),
+                    if (therapy.description.isNotEmpty)
+                      Text(therapy.description, style: AppText.muted),
+                  ],
                   if (therapy.taken)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),

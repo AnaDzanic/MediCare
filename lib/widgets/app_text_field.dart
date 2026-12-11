@@ -11,6 +11,8 @@ class AppTextField extends StatelessWidget {
   final int maxLines;
   final TextEditingController? controller;
   final TextInputType? keyboardType;
+  final VoidCallback? onTap;
+  final bool required;
 
   const AppTextField({
     super.key,
@@ -22,6 +24,8 @@ class AppTextField extends StatelessWidget {
     this.maxLines = 1,
     this.controller,
     this.keyboardType,
+    this.onTap,
+    this.required = false,
   });
 
   @override
@@ -31,10 +35,11 @@ class AppTextField extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: AppText.label),
+          Text('$label${required ? ' *' : ''}', style: AppText.label),
           const SizedBox(height: 6),
           TextField(
             controller: controller,
+            onTap: onTap,
             obscureText: obscure,
             readOnly: readOnly,
             maxLines: maxLines,

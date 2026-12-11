@@ -65,7 +65,7 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
   String? _slot;
   bool _isBooking = false;
 
-  List<String> get _availableSlots {
+  List<String> _availableSlots(Set<String> bookedSlotIds) {
     final doctor = widget.doctor;
     Iterable<String> slots = doctor.slots;
     if (doctor.availability.isNotEmpty) {
@@ -88,8 +88,33 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
     final currentMinutes = TimeOfDay.now().hour * 60 + TimeOfDay.now().minute;
     return slots.where((slot) {
       final time = _minutes(slot);
-      return time != null && (!isToday || time > currentMinutes);
+      if (time == null || (isToday && time <= currentMinutes)) return false;
+      final parts = slot.split(':');
+      final scheduledAt = DateTime(
+        _days[_dayIndex].year,
+        _days[_dayIndex].month,
+        _days[_dayIndex].day,
+        int.parse(parts[0]),
+        int.parse(parts[1]),
+      );
+      return !bookedSlotIds.contains(ClinicDataService.slotIdFor(scheduledAt));
     }).toList();
+  }
+
+  Set<String> _mockBookedSlotIds() {
+    return MockData.appointments
+        .where(
+          (appointment) =>
+              appointment.upcoming &&
+              appointment.status != 'Otkazano' &&
+              ((widget.doctor.uid != null &&
+                      appointment.doctorUid == widget.doctor.uid) ||
+                  appointment.doctorName == widget.doctor.name),
+        )
+        .map((appointment) => appointment.scheduledAt)
+        .whereType<DateTime>()
+        .map(ClinicDataService.slotIdFor)
+        .toSet();
   }
 
   int? _minutes(String? time) {
@@ -161,7 +186,32 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final doctorUid = widget.doctor.uid;
+    if (widget.useFirestore && doctorUid != null) {
+      return StreamBuilder<Set<String>>(
+        stream: ClinicDataService.instance.watchDoctorBookedSlots(doctorUid),
+        builder: (context, snapshot) => _buildProfile(
+          context,
+          snapshot.data ?? const {},
+          slotsLoading: !snapshot.hasData && !snapshot.hasError,
+          slotsError: snapshot.hasError
+              ? 'Zauzeti termini nisu mogli biti učitani. Pokušajte ponovo.'
+              : null,
+        ),
+      );
+    }
+
+    return _buildProfile(context, _mockBookedSlotIds());
+  }
+
+  Widget _buildProfile(
+    BuildContext context,
+    Set<String> bookedSlotIds, {
+    bool slotsLoading = false,
+    String? slotsError,
+  }) {
     final doctor = widget.doctor;
+    final availableSlots = _availableSlots(bookedSlotIds);
 
     return Scaffold(
       body: ListView(
@@ -236,18 +286,25 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                 const SizedBox(height: 16),
                 const Text('Slobodni termini', style: AppText.label),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _availableSlots.map((slot) {
-                    return ChoiceBox(
-                      label: slot,
-                      selected: _slot == slot,
-                      onTap: () => setState(() => _slot = slot),
-                    );
-                  }).toList(),
-                ),
-                if (_availableSlots.isEmpty)
+                if (slotsLoading)
+                  const Center(child: CircularProgressIndicator())
+                else if (slotsError != null)
+                  Text(slotsError, style: AppText.muted)
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: availableSlots.map((slot) {
+                      return ChoiceBox(
+                        label: slot,
+                        selected: _slot == slot,
+                        onTap: () => setState(() => _slot = slot),
+                      );
+                    }).toList(),
+                  ),
+                if (!slotsLoading &&
+                    slotsError == null &&
+                    availableSlots.isEmpty)
                   const Text(
                     'Nema slobodnih termina u radno vreme za ovaj dan.',
                     style: AppText.muted,
@@ -262,7 +319,11 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
           child: ElevatedButton(
             onPressed:
-                _slot == null || _isBooking || !_availableSlots.contains(_slot)
+                _slot == null ||
+                    _isBooking ||
+                    slotsLoading ||
+                    slotsError != null ||
+                    !availableSlots.contains(_slot)
                 ? null
                 : _confirm,
             child: Text(

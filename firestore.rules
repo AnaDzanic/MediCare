@@ -151,12 +151,17 @@ service cloud.firestore {
           && request.resource.data.migratedDemo == true)
         || (signedIn()
           && request.resource.data.patientUid == request.auth.uid
+          && request.resource.data.scheduledAt is timestamp
           && get(/databases/$(database)/documents/users/$(request.auth.uid))
             .data.role == 'patient'
           && get(/databases/$(database)/documents/users/$(request.resource.data.doctorUid))
             .data.role == 'doctor'
           && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/careTeam/$(request.resource.data.doctorUid))
-            .data.doctorUid == request.resource.data.doctorUid);
+            .data.doctorUid == request.resource.data.doctorUid
+          && getAfter(/databases/$(database)/documents/doctors/$(request.resource.data.doctorUid)/bookedSlots/$(request.resource.data.scheduledAt.toMillis()))
+            .data.appointmentId == appointmentId
+          && getAfter(/databases/$(database)/documents/doctors/$(request.resource.data.doctorUid)/bookedSlots/$(request.resource.data.scheduledAt.toMillis()))
+            .data.scheduledAt == request.resource.data.scheduledAt);
 
       allow update: if isAdmin()
         || (signedIn()
@@ -180,6 +185,57 @@ service cloud.firestore {
           && isDoctor()
           && request.resource.data.uid == doctorUid);
       allow delete: if isAdmin();
+
+      match /bookedSlots/{slotId} {
+        allow get, list: if signedIn();
+
+        allow create: if request.resource.data.keys().hasOnly([
+            'appointmentId',
+            'scheduledAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'appointmentId',
+            'scheduledAt'
+          ])
+          && request.resource.data.appointmentId is string
+          && request.resource.data.scheduledAt is timestamp
+          && int(slotId) == request.resource.data.scheduledAt.toMillis()
+          && ((isAdmin()
+              && exists(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+              && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+                .data.doctorUid == doctorUid
+              && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+                .data.scheduledAt == request.resource.data.scheduledAt
+              && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+                .data.upcoming == true
+              && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+                .data.status != 'Otkazano')
+            || (signedIn()
+              && hasRole('patient')
+              && existsAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+              && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+                .data.patientUid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+                .data.doctorUid == doctorUid
+              && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+                .data.scheduledAt == request.resource.data.scheduledAt));
+
+        allow delete: if signedIn()
+          && resource.data.appointmentId is string
+          && existsAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId))
+          && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId))
+            .data.doctorUid == doctorUid
+          && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId))
+            .data.scheduledAt == resource.data.scheduledAt
+          && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId))
+            .data.status == 'Otkazano'
+          && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId))
+            .data.upcoming == false
+          && (isAdmin()
+            || getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId))
+              .data.patientUid == request.auth.uid
+            || doctorUid == request.auth.uid);
+      }
     }
 
     match /migrations/{migrationId} {

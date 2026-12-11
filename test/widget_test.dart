@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:medicare/consts/app_colors.dart';
 import 'package:medicare/data/mock_data.dart';
 import 'package:medicare/models/appointment.dart';
 import 'package:medicare/models/app_user.dart';
 import 'package:medicare/models/doctor.dart';
+import 'package:medicare/models/record_entry.dart';
+import 'package:medicare/models/therapy.dart';
 import 'package:medicare/main.dart';
 import 'package:medicare/screens/admin_screen.dart';
 import 'package:medicare/screens/doctor_dashboard_screen.dart';
@@ -271,6 +274,64 @@ void main() {
     );
   });
 
+  testWidgets('Prescription requires all therapy and follow-up details', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: PrescriptionScreen(patientName: 'Petar Ilić')),
+    );
+
+    await tester.ensureVisible(find.text('Sačuvajte nalaz i terapiju'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sačuvajte nalaz i terapiju'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Doza *'), findsOneWidget);
+    expect(find.text('Učestalost *'), findsOneWidget);
+    expect(find.text('Način primene *'), findsOneWidget);
+    expect(find.text('Trajanje terapije (dana) *'), findsOneWidget);
+    expect(find.text('Opis terapije *'), findsOneWidget);
+    expect(find.text('Specijalnost *'), findsOneWidget);
+    expect(find.text('Preporučena kontrola *'), findsOneWidget);
+    expect(find.text('Dodatna preporuka *'), findsOneWidget);
+    expect(find.textContaining('Popunite obavezna polja:'), findsOneWidget);
+  });
+
+  test('Therapy maps its prescription details from Firestore', () {
+    final therapy = Therapy.fromFirestore('therapy-1', {
+      'name': 'Lek',
+      'dose': '1 tableta',
+      'frequency': 'Jednom dnevno',
+      'administrationRoute': 'Oralno',
+      'durationDays': 14,
+      'description': 'Uzimati uz obrok',
+      'instruction': '1 tableta · Jednom dnevno · Oralno',
+      'time': '08:00',
+    });
+
+    expect(therapy.dose, '1 tableta');
+    expect(therapy.frequency, 'Jednom dnevno');
+    expect(therapy.administrationRoute, 'Oralno');
+    expect(therapy.durationDays, 14);
+    expect(therapy.description, 'Uzimati uz obrok');
+  });
+
+  test('Record entry maps follow-up recommendations from Firestore', () {
+    final record = RecordEntry.fromFirestore('record-1', {
+      'date': '10. DECEMBAR 2026.',
+      'doctorName': 'Dr Ana',
+      'diagnosis': 'Dijagnoza',
+      'note': 'Beleška',
+      'followUpSpecialty': 'Kardiologija',
+      'followUpAt': Timestamp.fromDate(DateTime(2027, 1, 10)),
+      'followUpRecommendation': 'Kontrola po potrebi',
+    });
+
+    expect(record.followUpSpecialty, 'Kardiologija');
+    expect(record.followUpAt, DateTime(2027, 1, 10));
+    expect(record.followUpRecommendation, 'Kontrola po potrebi');
+  });
+
   testWidgets('Doctor booking times respect saved working hours', (
     tester,
   ) async {
@@ -315,6 +376,45 @@ void main() {
     expect(find.text('11:30'), findsOneWidget);
     expect(find.text('09:00'), findsNothing);
     expect(find.text('15:00'), findsNothing);
+  });
+
+  testWidgets('Booked doctor time is hidden from other patients', (
+    tester,
+  ) async {
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final doctor = Doctor(
+      name: 'Dr Ana Petrović',
+      specialty: 'Kardiolog',
+      clinic: 'MediCare centar',
+      city: 'Beograd',
+      about: 'Opis lekara',
+      workHours: '09:00–12:00',
+      rating: 4.9,
+      reviews: 10,
+      years: 5,
+      slots: const ['09:00', '09:30', '10:00'],
+    );
+    final bookedAppointment = Appointment(
+      scheduledAt: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 9),
+      doctorName: doctor.name,
+      title: 'Pregled',
+      dateLabel: 'Sutra',
+      time: '09:00',
+      upcoming: true,
+      status: 'Potvrđeno',
+    );
+    MockData.appointments.add(bookedAppointment);
+
+    await tester.pumpWidget(
+      MaterialApp(home: DoctorProfileScreen(doctor: doctor)),
+    );
+    await tester.tap(find.byType(ChoiceBox).at(1));
+    await tester.pumpAndSettle();
+
+    expect(find.text('09:00'), findsNothing);
+    expect(find.text('09:30'), findsOneWidget);
+
+    MockData.appointments.remove(bookedAppointment);
   });
 
   testWidgets('Patient without therapy sees no missed doses or red chart', (

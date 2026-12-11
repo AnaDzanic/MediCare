@@ -27,6 +27,18 @@ class ClinicDataService {
   CollectionReference<Map<String, dynamic>> get _appointments =>
       _firestore.collection('appointments');
 
+  DocumentReference<Map<String, dynamic>> _doctorSlot(
+    String doctorUid,
+    DateTime scheduledAt,
+  ) => _firestore
+      .collection('doctors')
+      .doc(doctorUid)
+      .collection('bookedSlots')
+      .doc(slotIdFor(scheduledAt));
+
+  static String slotIdFor(DateTime scheduledAt) =>
+      scheduledAt.millisecondsSinceEpoch.toString();
+
   CollectionReference<Map<String, dynamic>> _records(String patientUid) =>
       _firestore.collection('users').doc(patientUid).collection('records');
 
@@ -43,6 +55,15 @@ class ClinicDataService {
               .map((doc) => Doctor.fromFirestore(doc.id, doc.data()))
               .toList(),
         );
+  }
+
+  Stream<Set<String>> watchDoctorBookedSlots(String doctorUid) {
+    return _firestore
+        .collection('doctors')
+        .doc(doctorUid)
+        .collection('bookedSlots')
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map((doc) => doc.id).toSet());
   }
 
   Stream<List<Appointment>> watchPatientAppointments() {
@@ -109,14 +130,26 @@ class ClinicDataService {
     if (doctorUid == null || doctorUid.isEmpty) {
       throw StateError('Ovaj lekar još nema povezan Firebase nalog.');
     }
+    final scheduledAt = appointment.scheduledAt;
+    if (scheduledAt == null) {
+      throw StateError('Termin nema definisan datum i vreme.');
+    }
 
     final appointmentRef = _appointments.doc();
+    final slotRef = _doctorSlot(doctorUid, scheduledAt);
     final careTeamRef = _firestore
         .collection('users')
         .doc(patientUid)
         .collection('careTeam')
         .doc(doctorUid);
     await _firestore.runTransaction((transaction) async {
+      final slotSnapshot = await transaction.get(slotRef);
+      if (slotSnapshot.exists) {
+        throw StateError(
+          'Ovaj termin je upravo zakazan. Izaberite drugi termin.',
+        );
+      }
+
       final careTeamSnapshot = await transaction.get(careTeamRef);
       if (careTeamSnapshot.exists) {
         final linkedDoctorUid = careTeamSnapshot.data()?['doctorUid'];
@@ -138,6 +171,10 @@ class ClinicDataService {
         'scheduledAt': appointment.scheduledAt,
         'createdAt': FieldValue.serverTimestamp(),
       });
+      transaction.set(slotRef, {
+        'appointmentId': appointmentRef.id,
+        'scheduledAt': scheduledAt,
+      });
     });
     return appointmentRef.id;
   }
@@ -145,9 +182,31 @@ class ClinicDataService {
   Future<void> cancelAppointment(Appointment appointment) async {
     final id = appointment.id;
     if (id == null) throw StateError('Termin nema Firebase identifikator.');
-    await _appointments.doc(id).update({
-      'status': 'Otkazano',
-      'upcoming': false,
+    final appointmentRef = _appointments.doc(id);
+    await _firestore.runTransaction((transaction) async {
+      final appointmentSnapshot = await transaction.get(appointmentRef);
+      final data = appointmentSnapshot.data();
+      if (!appointmentSnapshot.exists || data == null) {
+        throw StateError('Termin više nije dostupan za otkazivanje.');
+      }
+
+      final doctorUid = data['doctorUid'];
+      final scheduledAt = data['scheduledAt'];
+      DocumentReference<Map<String, dynamic>>? slotRef;
+      DocumentSnapshot<Map<String, dynamic>>? slotSnapshot;
+      if (doctorUid is String && scheduledAt is Timestamp) {
+        slotRef = _doctorSlot(doctorUid, scheduledAt.toDate());
+        slotSnapshot = await transaction.get(slotRef);
+      }
+
+      transaction.update(appointmentRef, {
+        'status': 'Otkazano',
+        'upcoming': false,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      if (slotRef != null && slotSnapshot?.data()?['appointmentId'] == id) {
+        transaction.delete(slotRef);
+      }
     });
   }
 
@@ -246,12 +305,44 @@ class ClinicDataService {
     required String diagnosis,
     required String note,
     required String therapyName,
-    required String instruction,
-    required String time,
+    required String dose,
+    required String frequency,
+    required String administrationRoute,
     required int durationDays,
+    required String therapyDescription,
+    required String time,
+    required String followUpSpecialty,
+    required DateTime followUpAt,
+    required String followUpRecommendation,
   }) async {
+    final requiredFields = {
+      'Dijagnoza': diagnosis,
+      'Naziv leka': therapyName,
+      'Doza': dose,
+      'Učestalost': frequency,
+      'Način primene': administrationRoute,
+      'Opis terapije': therapyDescription,
+      'Specijalnost za kontrolu': followUpSpecialty,
+      'Dodatna preporuka': followUpRecommendation,
+    };
+    final missingFields = requiredFields.entries
+        .where((entry) => entry.value.trim().isEmpty)
+        .map((entry) => entry.key)
+        .toList();
+    if (missingFields.isNotEmpty || durationDays < 1) {
+      throw ArgumentError(
+        'Nedostaju obavezni podaci: '
+        '${[...missingFields, if (durationDays < 1) 'Trajanje terapije'].join(', ')}.',
+      );
+    }
+
     final now = DateTime.now();
     final startAt = DateTime(now.year, now.month, now.day);
+    final normalizedFollowUpAt = DateTime(
+      followUpAt.year,
+      followUpAt.month,
+      followUpAt.day,
+    );
     final recordRef = _records(patientUid).doc();
     final therapyRef = _therapies(patientUid).doc();
     final batch = _firestore.batch();
@@ -261,13 +352,22 @@ class ClinicDataService {
       'doctorName': doctorName,
       'diagnosis': diagnosis.trim(),
       'note': note.trim(),
+      'followUpSpecialty': followUpSpecialty.trim(),
+      'followUpAt': Timestamp.fromDate(normalizedFollowUpAt),
+      'followUpRecommendation': followUpRecommendation.trim(),
       'date': '${now.day}. ${_monthName(now.month).toUpperCase()} ${now.year}.',
       'createdAt': FieldValue.serverTimestamp(),
     });
     batch.set(therapyRef, {
       'prescribedByUid': currentUid,
       'name': therapyName.trim(),
-      'instruction': instruction.trim(),
+      'dose': dose.trim(),
+      'frequency': frequency.trim(),
+      'administrationRoute': administrationRoute.trim(),
+      'durationDays': durationDays,
+      'description': therapyDescription.trim(),
+      'instruction':
+          '${dose.trim()} · ${frequency.trim()} · ${administrationRoute.trim()}',
       'time': time,
       'startAt': Timestamp.fromDate(startAt),
       'endAt': Timestamp.fromDate(startAt.add(Duration(days: durationDays))),
@@ -298,6 +398,51 @@ class ClinicDataService {
       'takenAt': null,
       'createdAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  Future<int> backfillBookedAppointmentSlots() async {
+    final snapshot = await _appointments.get();
+    var createdCount = 0;
+
+    for (final appointmentDoc in snapshot.docs) {
+      final initialData = appointmentDoc.data();
+      final doctorUid = initialData['doctorUid'];
+      final scheduledAt = initialData['scheduledAt'];
+      if (initialData['upcoming'] != true ||
+          initialData['status'] == 'Otkazano' ||
+          doctorUid is! String ||
+          scheduledAt is! Timestamp) {
+        continue;
+      }
+
+      final slotRef = _doctorSlot(doctorUid, scheduledAt.toDate());
+      final created = await _firestore.runTransaction((transaction) async {
+        final slotSnapshot = await transaction.get(slotRef);
+        if (slotSnapshot.exists) return false;
+
+        final currentAppointment = await transaction.get(
+          appointmentDoc.reference,
+        );
+        final currentData = currentAppointment.data();
+        if (!currentAppointment.exists ||
+            currentData == null ||
+            currentData['upcoming'] != true ||
+            currentData['status'] == 'Otkazano' ||
+            currentData['doctorUid'] != doctorUid ||
+            currentData['scheduledAt'] != scheduledAt) {
+          return false;
+        }
+
+        transaction.set(slotRef, {
+          'appointmentId': appointmentDoc.id,
+          'scheduledAt': scheduledAt,
+        });
+        return true;
+      });
+      if (created) createdCount++;
+    }
+
+    return createdCount;
   }
 
   Future<void> updateTherapyTaken({

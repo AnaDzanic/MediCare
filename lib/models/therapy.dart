@@ -4,6 +4,11 @@ class Therapy {
   final String? id;
   final String? prescribedByUid;
   final String name;
+  final String dose;
+  final String frequency;
+  final String administrationRoute;
+  final int? durationDays;
+  final String description;
   final String instruction;
   final String time;
   final DateTime? startAt;
@@ -15,6 +20,11 @@ class Therapy {
     this.id,
     this.prescribedByUid,
     required this.name,
+    this.dose = '',
+    this.frequency = '',
+    this.administrationRoute = '',
+    this.durationDays,
+    this.description = '',
     required this.instruction,
     required this.time,
     this.startAt,
@@ -31,6 +41,11 @@ class Therapy {
       id: id,
       prescribedByUid: data['prescribedByUid'] as String?,
       name: data['name'] as String? ?? '',
+      dose: data['dose'] as String? ?? '',
+      frequency: data['frequency'] as String? ?? '',
+      administrationRoute: data['administrationRoute'] as String? ?? '',
+      durationDays: (data['durationDays'] as num?)?.toInt(),
+      description: data['description'] as String? ?? '',
       instruction: data['instruction'] as String? ?? '',
       time: data['time'] as String? ?? '',
       startAt: startAt is Timestamp ? startAt.toDate() : null,
@@ -45,6 +60,11 @@ class Therapy {
   Map<String, dynamic> toFirestore() => {
     'prescribedByUid': prescribedByUid,
     'name': name,
+    'dose': dose,
+    'frequency': frequency,
+    'administrationRoute': administrationRoute,
+    'durationDays': durationDays,
+    'description': description,
     'instruction': instruction,
     'time': time,
     'startAt': startAt,

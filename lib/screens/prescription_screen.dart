@@ -11,7 +11,6 @@ import '../widgets/app_card.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/page_header.dart';
 import '../widgets/section_title.dart';
-import '../widgets/segmented_tabs.dart';
 
 class PrescriptionScreen extends StatefulWidget {
   final String patientName;
@@ -36,24 +35,79 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
   final TextEditingController _noteController = TextEditingController();
   final TextEditingController _drugController = TextEditingController();
   final TextEditingController _doseController = TextEditingController();
+  final TextEditingController _frequencyController = TextEditingController();
+  final TextEditingController _routeController = TextEditingController();
+  final TextEditingController _durationController = TextEditingController();
+  final TextEditingController _therapyDescriptionController =
+      TextEditingController();
+  final TextEditingController _followUpSpecialtyController =
+      TextEditingController();
+  final TextEditingController _followUpDateController = TextEditingController();
+  final TextEditingController _followUpRecommendationController =
+      TextEditingController();
 
-  int _frequency = 0;
-  int _duration = 1;
+  DateTime? _followUpAt;
   bool _isSaving = false;
+
   @override
   void dispose() {
     _diagnosisController.dispose();
     _noteController.dispose();
     _drugController.dispose();
     _doseController.dispose();
+    _frequencyController.dispose();
+    _routeController.dispose();
+    _durationController.dispose();
+    _therapyDescriptionController.dispose();
+    _followUpSpecialtyController.dispose();
+    _followUpDateController.dispose();
+    _followUpRecommendationController.dispose();
     super.dispose();
   }
 
+  Future<void> _selectFollowUpDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final selectedDate = await showDatePicker(
+      context: context,
+      initialDate: _followUpAt ?? today.add(const Duration(days: 30)),
+      firstDate: today,
+      lastDate: DateTime(today.year + 5),
+      helpText: 'Izaberite datum kontrolnog pregleda',
+    );
+    if (selectedDate == null || !mounted) return;
+
+    setState(() {
+      _followUpAt = DateUtils.dateOnly(selectedDate);
+      _followUpDateController.text =
+          '${selectedDate.day.toString().padLeft(2, '0')}.'
+          '${selectedDate.month.toString().padLeft(2, '0')}.'
+          '${selectedDate.year}.';
+    });
+  }
+
   Future<void> _save() async {
-    if (_diagnosisController.text.trim().isEmpty ||
-        _drugController.text.trim().isEmpty) {
+    final durationDays = int.tryParse(_durationController.text.trim());
+    final missingFields = <String>[
+      if (_diagnosisController.text.trim().isEmpty) 'dijagnozu',
+      if (_drugController.text.trim().isEmpty) 'naziv leka',
+      if (_doseController.text.trim().isEmpty) 'dozu',
+      if (_frequencyController.text.trim().isEmpty) 'učestalost',
+      if (_routeController.text.trim().isEmpty) 'način primene',
+      if (durationDays == null || durationDays < 1) 'trajanje terapije',
+      if (_therapyDescriptionController.text.trim().isEmpty) 'opis terapije',
+      if (_followUpSpecialtyController.text.trim().isEmpty)
+        'specijalnost za kontrolu',
+      if (_followUpAt == null) 'datum kontrolnog pregleda',
+      if (_followUpRecommendationController.text.trim().isEmpty)
+        'dodatnu preporuku',
+    ];
+    if (missingFields.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unesite dijagnozu i naziv leka.')),
+        SnackBar(
+          content: Text(
+            'Popunite obavezna polja: ${missingFields.join(', ')}.',
+          ),
+        ),
       );
       return;
     }
@@ -72,10 +126,15 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
           diagnosis: _diagnosisController.text,
           note: _noteController.text,
           therapyName: _drugController.text,
-          instruction:
-              '${_doseController.text.trim()} · ${_frequency + 1}× dnevno',
+          dose: _doseController.text,
+          frequency: _frequencyController.text,
+          administrationRoute: _routeController.text,
+          durationDays: durationDays!,
+          therapyDescription: _therapyDescriptionController.text,
           time: '08:00',
-          durationDays: const [7, 14, 30][_duration],
+          followUpSpecialty: _followUpSpecialtyController.text,
+          followUpAt: _followUpAt!,
+          followUpRecommendation: _followUpRecommendationController.text,
         );
       }
 
@@ -99,6 +158,11 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(error.message)));
+    } on ArgumentError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message?.toString() ?? 'Proverite unos.')),
+      );
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -201,6 +265,34 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
                           Text(record.diagnosis, style: AppText.title),
                           const SizedBox(height: 6),
                           Text(record.note, style: AppText.body),
+                          if (record.followUpSpecialty.isNotEmpty ||
+                              record.followUpAt != null ||
+                              record.followUpRecommendation.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Kontrolni pregled',
+                              style: AppText.label,
+                            ),
+                            if (record.followUpSpecialty.isNotEmpty)
+                              Text(
+                                'Specijalnost: ${record.followUpSpecialty}',
+                                style: AppText.muted,
+                              ),
+                            if (record.followUpAt != null)
+                              Text(
+                                'Preporučena kontrola: '
+                                '${record.followUpAt!.day.toString().padLeft(2, '0')}.'
+                                '${record.followUpAt!.month.toString().padLeft(2, '0')}.'
+                                '${record.followUpAt!.year}.',
+                                style: AppText.muted,
+                              ),
+                            if (record.followUpRecommendation.isNotEmpty)
+                              Text(
+                                'Dodatna preporuka: '
+                                '${record.followUpRecommendation}',
+                                style: AppText.muted,
+                              ),
+                          ],
                           const SizedBox(height: 8),
                           Text(record.doctorName, style: AppText.muted),
                         ],
@@ -228,9 +320,26 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
                                   Text(therapy.name, style: AppText.title),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${therapy.instruction} · ${therapy.time}',
+                                    therapy.dose.isEmpty
+                                        ? '${therapy.instruction} · ${therapy.time}'
+                                        : '${therapy.dose} · ${therapy.frequency} · '
+                                              '${therapy.administrationRoute}',
                                     style: AppText.muted,
                                   ),
+                                  if (therapy.durationDays != null ||
+                                      therapy.description.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    if (therapy.durationDays != null)
+                                      Text(
+                                        'Trajanje: ${therapy.durationDays} dana',
+                                        style: AppText.muted,
+                                      ),
+                                    if (therapy.description.isNotEmpty)
+                                      Text(
+                                        therapy.description,
+                                        style: AppText.muted,
+                                      ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -246,6 +355,7 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
                   hint: 'npr. I10 · Esencijalna hipertenzija',
                   icon: Icons.assignment_outlined,
                   controller: _diagnosisController,
+                  required: true,
                 ),
                 AppTextField(
                   label: 'Beleška lekara',
@@ -260,27 +370,69 @@ class _PrescriptionScreenState extends State<PrescriptionScreen> {
                   hint: 'npr. Amlodipin',
                   icon: Icons.medication_outlined,
                   controller: _drugController,
+                  required: true,
                 ),
                 AppTextField(
                   label: 'Doza',
                   hint: 'npr. 5 mg',
                   icon: Icons.scale_outlined,
                   controller: _doseController,
+                  required: true,
                 ),
-                const Text('Učestalost', style: AppText.label),
-                const SizedBox(height: 8),
-                SegmentedTabs(
-                  labels: const ['1× dnevno', '2× dnevno', '3× dnevno'],
-                  selected: _frequency,
-                  onChanged: (i) => setState(() => _frequency = i),
+                AppTextField(
+                  label: 'Učestalost',
+                  hint: 'Unesite koliko često se lek uzima',
+                  icon: Icons.repeat_rounded,
+                  controller: _frequencyController,
+                  required: true,
                 ),
-                const SizedBox(height: 16),
-                const Text('Trajanje terapije', style: AppText.label),
-                const SizedBox(height: 8),
-                SegmentedTabs(
-                  labels: const ['7 dana', '14 dana', '30 dana'],
-                  selected: _duration,
-                  onChanged: (i) => setState(() => _duration = i),
+                AppTextField(
+                  label: 'Način primene',
+                  hint: 'Unesite način primene leka',
+                  icon: Icons.medication_liquid_outlined,
+                  controller: _routeController,
+                  required: true,
+                ),
+                AppTextField(
+                  label: 'Trajanje terapije (dana)',
+                  hint: 'Unesite broj dana',
+                  icon: Icons.calendar_month_outlined,
+                  controller: _durationController,
+                  keyboardType: TextInputType.number,
+                  required: true,
+                ),
+                AppTextField(
+                  label: 'Opis terapije',
+                  hint: 'Uputstva i napomene za pacijenta',
+                  icon: Icons.description_outlined,
+                  controller: _therapyDescriptionController,
+                  maxLines: 3,
+                  required: true,
+                ),
+                const SectionTitle('Kontrolni pregled'),
+                AppTextField(
+                  label: 'Specijalnost',
+                  hint: 'Unesite specijalnost za kontrolu',
+                  icon: Icons.medical_services_outlined,
+                  controller: _followUpSpecialtyController,
+                  required: true,
+                ),
+                AppTextField(
+                  label: 'Preporučena kontrola',
+                  hint: 'Izaberite datum',
+                  icon: Icons.event_available_outlined,
+                  controller: _followUpDateController,
+                  readOnly: true,
+                  onTap: _selectFollowUpDate,
+                  required: true,
+                ),
+                AppTextField(
+                  label: 'Dodatna preporuka',
+                  hint: 'Unesite preporuku za kontrolni pregled',
+                  icon: Icons.edit_note_rounded,
+                  controller: _followUpRecommendationController,
+                  maxLines: 3,
+                  required: true,
                 ),
                 const SizedBox(height: 12),
                 const Row(
