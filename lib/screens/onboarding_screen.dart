@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../consts/app_colors.dart';
 import '../consts/app_text.dart';
 import '../widgets/logo_mark.dart';
+import '../widgets/doctor_illustration.dart';
 import 'login_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -92,19 +93,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       return Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Container(
-                            width: 150,
-                            height: 150,
-                            decoration: const BoxDecoration(
-                              color: AppColors.white20,
-                              shape: BoxShape.circle,
+                          if (index == 1)
+                            const DoctorIllustration()
+                          else
+                            Container(
+                              width: 150,
+                              height: 150,
+                              decoration: const BoxDecoration(
+                                color: AppColors.white20,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                slide.icon,
+                                size: 72,
+                                color: Colors.white,
+                              ),
                             ),
-                            child: Icon(
-                              slide.icon,
-                              size: 72,
-                              color: Colors.white,
-                            ),
-                          ),
                           const SizedBox(height: 40),
                           Text(
                             slide.title,

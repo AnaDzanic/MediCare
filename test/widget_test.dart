@@ -5,15 +5,21 @@ import 'package:medicare/data/mock_data.dart';
 import 'package:medicare/models/appointment.dart';
 import 'package:medicare/models/app_user.dart';
 import 'package:medicare/models/doctor.dart';
+import 'package:medicare/main.dart';
 import 'package:medicare/screens/admin_screen.dart';
 import 'package:medicare/screens/doctor_dashboard_screen.dart';
 import 'package:medicare/screens/doctor_profile_screen.dart';
+import 'package:medicare/screens/home_screen.dart';
 import 'package:medicare/screens/login_screen.dart';
 import 'package:medicare/screens/main_shell.dart';
+import 'package:medicare/screens/onboarding_screen.dart';
 import 'package:medicare/screens/profile_screen.dart';
 import 'package:medicare/screens/prescription_screen.dart';
 import 'package:medicare/screens/therapies_screen.dart';
 import 'package:medicare/widgets/choice_box.dart';
+import 'package:medicare/widgets/app_backdrop.dart';
+import 'package:medicare/widgets/doctor_illustration.dart';
+import 'package:medicare/widgets/progress_ring.dart';
 
 bool _hasContainerColor(Widget widget, Color color) {
   if (widget is! Container) return false;
@@ -22,6 +28,43 @@ bool _hasContainerColor(Widget widget, Color color) {
 }
 
 void main() {
+  testWidgets('Patient therapy progress ring is centered above its text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(onGoTo: (_) {})));
+
+    final ringRect = tester.getRect(find.byType(ProgressRing));
+    final progressTextRect = tester.getRect(find.textContaining(' doze'));
+
+    expect(ringRect.width, greaterThan(100));
+    expect(progressTextRect.center.dx, closeTo(ringRect.center.dx, 1));
+    expect(progressTextRect.top, greaterThanOrEqualTo(ringRect.bottom));
+  });
+
+  testWidgets('App screens use the shared decorative background', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MediCareApp());
+
+    expect(find.byType(AppBackdrop), findsOneWidget);
+    final theme = Theme.of(tester.element(find.byType(Scaffold).first));
+    expect(theme.scaffoldBackgroundColor, Colors.transparent);
+    expect(theme.navigationBarTheme.backgroundColor, Colors.transparent);
+  });
+
+  testWidgets('Doctor illustration appears on the doctor onboarding slide', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: OnboardingScreen()));
+
+    expect(find.byType(DoctorIllustration), findsNothing);
+
+    await tester.drag(find.byType(PageView), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DoctorIllustration), findsOneWidget);
+  });
+
   testWidgets('Main screen shows the selected patient', (tester) async {
     MockData.signInPatient('Ana Marić', 'ana.maric@email.com');
 

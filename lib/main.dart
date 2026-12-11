@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'consts/app_theme.dart';
 import 'firebase_options.dart';
 import 'screens/onboarding_screen.dart';
+import 'widgets/app_backdrop.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,6 +21,8 @@ class MediCareApp extends StatelessWidget {
       title: 'MediCare',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      builder: (context, child) =>
+          AppBackdrop(child: child ?? const SizedBox.shrink()),
       home: const OnboardingScreen(),
     );
   }

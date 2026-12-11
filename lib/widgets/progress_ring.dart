@@ -25,7 +25,7 @@ class ProgressRing extends StatelessWidget {
           SizedBox.expand(
             child: CircularProgressIndicator(
               value: value,
-              strokeWidth: 7,
+              strokeWidth: size * 0.075,
               backgroundColor: AppColors.primarySoft,
               valueColor: const AlwaysStoppedAnimation<Color>(
                 AppColors.primary,
@@ -34,8 +34,8 @@ class ProgressRing extends StatelessWidget {
           ),
           Text(
             label,
-            style: const TextStyle(
-              fontSize: 15,
+            style: TextStyle(
+              fontSize: size * 0.17,
               fontWeight: FontWeight.w700,
               color: AppColors.textDark,
             ),

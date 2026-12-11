@@ -207,27 +207,27 @@ class HomeScreen extends StatelessWidget {
                             ),
                           ],
                         )
-                      : Row(
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            ProgressRing(value: progress, label: '$percent%'),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '$taken od $total doze',
-                                    style: AppText.title,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    notTaken.isEmpty
-                                        ? 'Sve doze su uzete. Bravo! ✓'
-                                        : 'Sledeća doza u ${notTaken.first.time}',
-                                    style: AppText.muted,
-                                  ),
-                                ],
-                              ),
+                            ProgressRing(
+                              value: progress,
+                              label: '$percent%',
+                              size: 116,
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              '$taken od $total doze',
+                              textAlign: TextAlign.center,
+                              style: AppText.title,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              notTaken.isEmpty
+                                  ? 'Sve doze su uzete. Bravo! ✓'
+                                  : 'Sledeća doza u ${notTaken.first.time}',
+                              textAlign: TextAlign.center,
+                              style: AppText.muted,
                             ),
                           ],
                         ),
