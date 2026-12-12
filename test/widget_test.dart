@@ -156,6 +156,62 @@ void main() {
     },
   );
 
+  test('Doctor profile maps its asset photo and rating aggregate', () {
+    final doctor = Doctor.fromFirestore('doctor-uid', {
+      'name': 'Dr Ana Petrović',
+      'specialty': 'Kardiolog',
+      'clinic': 'MediCare',
+      'city': 'Beograd',
+      'about': 'Opis lekara',
+      'workHours': '09:00–16:00',
+      'rating': 4.5,
+      'ratingSum': 9,
+      'reviews': 2,
+      'years': 5,
+      'slots': const [],
+    });
+
+    expect(doctor.imageAsset, 'assets/images/doctors/ana.jpg');
+    expect(doctor.ratingText, '4,5');
+    expect(doctor.reviews, 2);
+    expect(doctor.toFirestore()['ratingSum'], 9);
+  });
+
+  test('Doctor profiles use matching photos when no asset is stored', () {
+    const doctorsWithPhotos = {
+      'Dr Ana Petrović': 'assets/images/doctors/ana.jpg',
+      'Dr Marko Jovanović': 'assets/images/doctors/marko.jpg',
+      'Dr Milica Savić': 'assets/images/doctors/milica.jpg',
+      'Dr Nikola Ilić': 'assets/images/doctors/nikola.jpg',
+      'Dr Jelena Marković': 'assets/images/doctors/jelena.jpg',
+    };
+
+    for (final entry in doctorsWithPhotos.entries) {
+      final doctor = Doctor.fromFirestore('doctor-uid', {'name': entry.key});
+      expect(doctor.imageAsset, entry.value);
+    }
+
+    final doctorWithoutPhoto = Doctor.fromFirestore('new-doctor-uid', {
+      'name': 'Dr Novi Lekar',
+    });
+    expect(doctorWithoutPhoto.imageAsset, isEmpty);
+
+    final milicaWithOldAsset = Doctor.fromFirestore('milica-uid', {
+      'name': 'Dr Milica Savić',
+      'imageAsset': 'assets/images/doctors/ana.jpg',
+    });
+    expect(milicaWithOldAsset.imageAsset, 'assets/images/doctors/milica.jpg');
+
+    final doctorWithCustomAsset = Doctor.fromFirestore('custom-doctor-uid', {
+      'name': 'Dr Novi Lekar',
+      'imageAsset': 'assets/images/doctors/custom.jpg',
+    });
+    expect(
+      doctorWithCustomAsset.imageAsset,
+      'assets/images/doctors/custom.jpg',
+    );
+  });
+
   testWidgets('Admin screen displays Firestore users and filters doctors', (
     tester,
   ) async {
@@ -257,6 +313,26 @@ void main() {
     expect(find.text('Prethodna istorija pacijenta'), findsOneWidget);
     expect(find.text('I10 · Esencijalna hipertenzija'), findsOneWidget);
     expect(find.text('Vitamin D · 1000 IJ'), findsOneWidget);
+  });
+
+  testWidgets('Doctor navigation includes a profile destination', (
+    tester,
+  ) async {
+    var selectedIndex = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: DoctorNavigationBar(
+            selectedIndex: selectedIndex,
+            onDestinationSelected: (index) => selectedIndex = index,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Moj profil'));
+
+    expect(selectedIndex, 1);
   });
 
   testWidgets('Doctor sees an empty state when patient has no history', (

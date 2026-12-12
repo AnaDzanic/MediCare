@@ -62,6 +62,7 @@ class AuthService {
     required String about,
     required String workHours,
     String phone = '',
+    String imageAsset = '',
   }) async {
     const registrationAppName = 'medicareDoctorRegistration';
     FirebaseApp registrationApp;
@@ -97,6 +98,7 @@ class AuthService {
     final doctor = Doctor(
       uid: firebaseUser.uid,
       name: normalizedName,
+      imageAsset: imageAsset.trim(),
       specialty: specialty.trim(),
       clinic: clinic.trim(),
       city: city.trim(),

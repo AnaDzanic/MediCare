@@ -26,6 +26,7 @@ class MockData {
   static final List<Doctor> doctors = [
     const Doctor(
       name: 'Dr Ana Petrović',
+      imageAsset: 'assets/images/doctors/ana.jpg',
       specialty: 'Kardiolog',
       clinic: 'MediCare centar',
       city: 'Beograd',
@@ -38,6 +39,7 @@ class MockData {
     ),
     const Doctor(
       name: 'Dr Marko Jovanović',
+      imageAsset: 'assets/images/doctors/marko.jpg',
       specialty: 'Internista',
       clinic: 'MediCare centar',
       city: 'Beograd',
@@ -50,6 +52,7 @@ class MockData {
     ),
     const Doctor(
       name: 'Dr Milica Savić',
+      imageAsset: 'assets/images/doctors/milica.jpg',
       specialty: 'Dermatolog',
       clinic: 'MediCare centar',
       city: 'Beograd',
@@ -62,6 +65,7 @@ class MockData {
     ),
     const Doctor(
       name: 'Dr Nikola Ilić',
+      imageAsset: 'assets/images/doctors/nikola.jpg',
       specialty: 'Neurolog',
       clinic: 'MediCare centar',
       city: 'Novi Sad',
@@ -74,6 +78,7 @@ class MockData {
     ),
     const Doctor(
       name: 'Dr Jelena Marković',
+      imageAsset: 'assets/images/doctors/jelena.jpg',
       specialty: 'Pedijatar',
       clinic: 'MediCare centar',
       city: 'Novi Sad',

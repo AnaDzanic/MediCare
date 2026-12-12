@@ -478,11 +478,95 @@ class ClinicDataService {
 
   Future<void> saveDoctorProfile(Doctor doctor) async {
     final uid = currentUid;
-    await _firestore.collection('doctors').doc(uid).set({
-      ...doctor.toFirestore(),
-      'uid': uid,
+    await _firestore.collection('doctors').doc(uid).update({
+      'imageAsset': doctor.imageAsset.trim(),
+      'specialty': doctor.specialty.trim(),
+      'clinic': doctor.clinic.trim(),
+      'city': doctor.city.trim(),
+      'about': doctor.about.trim(),
+      'years': doctor.years,
       'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    });
+  }
+
+  Future<Map<String, dynamic>?> readDoctorProfile() async {
+    final snapshot = await _firestore
+        .collection('doctors')
+        .doc(currentUid)
+        .get();
+    return snapshot.data();
+  }
+
+  Stream<int?> watchPatientDoctorRating(String doctorUid) {
+    return _firestore
+        .collection('doctors')
+        .doc(doctorUid)
+        .collection('ratings')
+        .doc(currentUid)
+        .snapshots()
+        .map((snapshot) => snapshot.data()?['stars'] as int?);
+  }
+
+  Future<void> rateDoctor({
+    required String doctorUid,
+    required String appointmentId,
+    required int stars,
+  }) async {
+    if (stars < 1 || stars > 5) {
+      throw ArgumentError.value(stars, 'stars', 'Ocena mora biti od 1 do 5.');
+    }
+
+    final patientUid = currentUid;
+    final appointmentRef = _appointments.doc(appointmentId);
+    final doctorRef = _firestore.collection('doctors').doc(doctorUid);
+    final ratingRef = doctorRef.collection('ratings').doc(patientUid);
+
+    await _firestore.runTransaction((transaction) async {
+      final appointmentSnapshot = await transaction.get(appointmentRef);
+      final doctorSnapshot = await transaction.get(doctorRef);
+      final ratingSnapshot = await transaction.get(ratingRef);
+      final appointmentData = appointmentSnapshot.data();
+      final doctorData = doctorSnapshot.data();
+
+      if (!appointmentSnapshot.exists ||
+          appointmentData == null ||
+          appointmentData['patientUid'] != patientUid ||
+          appointmentData['doctorUid'] != doctorUid ||
+          appointmentData['status'] == 'Otkazano') {
+        throw StateError('Ocena nije povezana sa vašim pregledom.');
+      }
+
+      final scheduledAt = appointmentData['scheduledAt'];
+      if (scheduledAt is! Timestamp ||
+          !scheduledAt.toDate().isBefore(DateTime.now())) {
+        throw StateError('Lekara možete oceniti nakon obavljenog pregleda.');
+      }
+      if (!doctorSnapshot.exists || doctorData == null) {
+        throw StateError('Profil lekara nije pronađen.');
+      }
+
+      final previousStars =
+          (ratingSnapshot.data()?['stars'] as num?)?.toDouble() ?? 0;
+      final reviews = (doctorData['reviews'] as num?)?.toInt() ?? 0;
+      final ratingSum =
+          (doctorData['ratingSum'] as num?)?.toDouble() ??
+          ((doctorData['rating'] as num?)?.toDouble() ?? 0) * reviews;
+      final nextReviews = reviews + (ratingSnapshot.exists ? 0 : 1);
+      final nextRatingSum = ratingSum + stars - previousStars;
+
+      transaction.set(ratingRef, {
+        'patientUid': patientUid,
+        'appointmentId': appointmentId,
+        'stars': stars,
+        'ratedAt': FieldValue.serverTimestamp(),
+      });
+      transaction.update(doctorRef, {
+        'ratingSum': nextRatingSum,
+        'reviews': nextReviews,
+        'rating': nextRatingSum / nextReviews,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
   }
 
   Future<Map<String, dynamic>?> readDoctorAvailability() async {

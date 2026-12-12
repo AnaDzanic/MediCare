@@ -223,11 +223,16 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
             showBack: true,
             bottom: Row(
               children: [
-                AvatarCircle(name: doctor.name, size: 56),
+                AvatarCircle(
+                  name: doctor.name,
+                  size: 56,
+                  imageAsset: doctor.imageAsset,
+                ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Text(
-                    '★ ${doctor.ratingText} · ${doctor.reviews} utisaka\n${doctor.years} god. iskustva · ${doctor.city}',
+                    '${doctor.reviews == 0 ? 'Još nema ocena' : '★ ${doctor.ratingText} · ${doctor.reviews} ocena'}\n'
+                    '${doctor.years} god. iskustva · ${doctor.city}',
                     style: AppText.onGradientBody,
                   ),
                 ),

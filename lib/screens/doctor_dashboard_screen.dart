@@ -13,9 +13,10 @@ import '../widgets/page_header.dart';
 import '../widgets/section_title.dart';
 import 'login_screen.dart';
 import 'prescription_screen.dart';
+import 'doctor_account_screen.dart';
 import 'working_hours_screen.dart';
 
-class DoctorDashboardScreen extends StatelessWidget {
+class DoctorDashboardScreen extends StatefulWidget {
   final String? doctorName;
   final bool useFirestore;
 
@@ -24,6 +25,13 @@ class DoctorDashboardScreen extends StatelessWidget {
     this.doctorName,
     this.useFirestore = false,
   });
+
+  @override
+  State<DoctorDashboardScreen> createState() => _DoctorDashboardScreenState();
+}
+
+class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
+  int _selectedIndex = 0;
 
   Future<void> _logout(BuildContext context) async {
     try {
@@ -43,7 +51,14 @@ class DoctorDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (useFirestore) {
+    if (widget.useFirestore && _selectedIndex == 1) {
+      return DoctorAccountScreen(
+        showBack: false,
+        bottomNavigationBar: _navigationBar(),
+      );
+    }
+
+    if (widget.useFirestore) {
       return StreamBuilder<List<Appointment>>(
         stream: ClinicDataService.instance.watchDoctorAppointments(),
         builder: (context, snapshot) {
@@ -173,7 +188,8 @@ class DoctorDashboardScreen extends StatelessWidget {
                               patientName:
                                   appointment.patientName ?? 'Pacijent',
                               patientUid: patientUid,
-                              doctorName: doctorName ?? MockData.doctorName,
+                              doctorName:
+                                  widget.doctorName ?? MockData.doctorName,
                               useFirestore: true,
                             ),
                           ),
@@ -193,17 +209,32 @@ class DoctorDashboardScreen extends StatelessWidget {
           ),
         ],
       ),
+      bottomNavigationBar: widget.useFirestore ? _navigationBar() : null,
     );
   }
 
   PageHeader _header(String subtitle, BuildContext context) {
     return PageHeader(
-      title: 'Dobro jutro,\n${doctorName ?? MockData.doctorName}',
+      title: 'Dobro jutro,\n${widget.doctorName ?? MockData.doctorName}',
       subtitle: subtitle,
-      trailing: HeaderIconButton(
-        icon: Icons.logout_rounded,
-        onTap: () => _logout(context),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          HeaderIconButton(
+            icon: Icons.logout_rounded,
+            onTap: () => _logout(context),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _navigationBar() {
+    return DoctorNavigationBar(
+      selectedIndex: _selectedIndex,
+      onDestinationSelected: (index) {
+        setState(() => _selectedIndex = index);
+      },
     );
   }
 
@@ -248,12 +279,44 @@ class DoctorDashboardScreen extends StatelessWidget {
       onPressed: () {
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => WorkingHoursScreen(useFirestore: useFirestore),
+            builder: (_) =>
+                WorkingHoursScreen(useFirestore: widget.useFirestore),
           ),
         );
       },
       icon: const Icon(Icons.schedule_rounded),
       label: const Text('Radno vreme i dostupnost'),
+    );
+  }
+}
+
+class DoctorNavigationBar extends StatelessWidget {
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+
+  const DoctorNavigationBar({
+    super.key,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return NavigationBar(
+      selectedIndex: selectedIndex,
+      onDestinationSelected: onDestinationSelected,
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.calendar_month_outlined),
+          selectedIcon: Icon(Icons.calendar_month_rounded),
+          label: 'Raspored',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline_rounded),
+          selectedIcon: Icon(Icons.person_rounded),
+          label: 'Moj profil',
+        ),
+      ],
     );
   }
 }

@@ -24,6 +24,35 @@ class AppointmentsScreen extends StatefulWidget {
 class _AppointmentsScreenState extends State<AppointmentsScreen> {
   int _tab = 0;
 
+  Future<bool> _rateDoctor(Appointment appointment, int stars) async {
+    final doctorUid = appointment.doctorUid;
+    final appointmentId = appointment.id;
+    if (doctorUid == null || appointmentId == null) return false;
+
+    try {
+      await ClinicDataService.instance.rateDoctor(
+        doctorUid: doctorUid,
+        appointmentId: appointmentId,
+        stars: stars,
+      );
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Ocena je sačuvana.')));
+      return true;
+    } on FirebaseException catch (error) {
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message ?? 'Ocena nije sačuvana.')),
+      );
+      return false;
+    } on StateError catch (error) {
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+      return false;
+    }
+  }
+
   Future<void> _cancel(Appointment appointment) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -103,9 +132,13 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
     required bool showUpcoming,
     String? error,
   }) {
-    final items = appointments
-        .where((appointment) => appointment.upcoming == showUpcoming)
-        .toList();
+    final now = DateTime.now();
+    final items = appointments.where((appointment) {
+      if (appointment.status == 'Otkazano') return !showUpcoming;
+      final isUpcoming =
+          appointment.scheduledAt?.isAfter(now) ?? appointment.upcoming;
+      return isUpcoming == showUpcoming;
+    }).toList();
     return Scaffold(
       body: ListView(
         padding: EdgeInsets.zero,
@@ -168,6 +201,9 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
   }
 
   Widget _buildCard(Appointment a) {
+    final isUpcoming =
+        a.status != 'Otkazano' &&
+        (a.scheduledAt?.isAfter(DateTime.now()) ?? a.upcoming);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: AppCard(
@@ -189,8 +225,8 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
                 ),
                 StatusChip(
                   text: a.status,
-                  color: a.upcoming ? AppColors.primary : AppColors.textMuted,
-                  softColor: a.upcoming
+                  color: isUpcoming ? AppColors.primary : AppColors.textMuted,
+                  softColor: isUpcoming
                       ? AppColors.primarySoft
                       : AppColors.border,
                 ),
@@ -221,7 +257,7 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
                 style: AppText.muted,
               ),
             const SizedBox(height: 14),
-            if (a.upcoming)
+            if (isUpcoming)
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.warning,
@@ -242,9 +278,86 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
                 },
                 child: const Text('Pogledajte nalaz →'),
               ),
+            if (widget.useFirestore &&
+                a.status != 'Otkazano' &&
+                a.scheduledAt != null &&
+                a.scheduledAt!.isBefore(DateTime.now()) &&
+                a.doctorUid != null &&
+                a.id != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: StreamBuilder<int?>(
+                  stream: ClinicDataService.instance.watchPatientDoctorRating(
+                    a.doctorUid!,
+                  ),
+                  builder: (context, snapshot) => _DoctorRatingControl(
+                    rating: snapshot.data,
+                    onRate: (stars) => _rateDoctor(a, stars),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DoctorRatingControl extends StatefulWidget {
+  final int? rating;
+  final Future<bool> Function(int stars) onRate;
+
+  const _DoctorRatingControl({required this.rating, required this.onRate});
+
+  @override
+  State<_DoctorRatingControl> createState() => _DoctorRatingControlState();
+}
+
+class _DoctorRatingControlState extends State<_DoctorRatingControl> {
+  int? _selectedRating;
+  bool _isSaving = false;
+
+  Future<void> _rate(int stars) async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    final saved = await widget.onRate(stars);
+    if (!mounted) return;
+    setState(() {
+      _selectedRating = saved ? stars : widget.rating;
+      _isSaving = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentRating = _selectedRating ?? widget.rating;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          currentRating == null
+              ? 'Ocenite pregled'
+              : 'Vaša ocena · $currentRating/5',
+          style: AppText.label,
+        ),
+        Row(
+          children: List.generate(5, (index) {
+            final stars = index + 1;
+            return IconButton(
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+              onPressed: _isSaving ? null : () => _rate(stars),
+              icon: Icon(
+                stars <= (currentRating ?? 0)
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                color: const Color(0xFFF5A623),
+              ),
+            );
+          }),
+        ),
+      ],
     );
   }
 }

@@ -13,6 +13,7 @@ class AppTextField extends StatelessWidget {
   final TextInputType? keyboardType;
   final VoidCallback? onTap;
   final bool required;
+  final ValueChanged<String>? onChanged;
 
   const AppTextField({
     super.key,
@@ -26,6 +27,7 @@ class AppTextField extends StatelessWidget {
     this.keyboardType,
     this.onTap,
     this.required = false,
+    this.onChanged,
   });
 
   @override
@@ -40,6 +42,7 @@ class AppTextField extends StatelessWidget {
           TextField(
             controller: controller,
             onTap: onTap,
+            onChanged: onChanged,
             obscureText: obscure,
             readOnly: readOnly,
             maxLines: maxLines,

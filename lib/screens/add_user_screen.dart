@@ -22,6 +22,7 @@ class _AddUserScreenState extends State<AddUserScreen> {
   final TextEditingController _cityController = TextEditingController();
   final TextEditingController _aboutController = TextEditingController();
   final TextEditingController _workHoursController = TextEditingController();
+  final TextEditingController _imageAssetController = TextEditingController();
   bool _isSaving = false;
 
   @override
@@ -35,6 +36,7 @@ class _AddUserScreenState extends State<AddUserScreen> {
     _cityController.dispose();
     _aboutController.dispose();
     _workHoursController.dispose();
+    _imageAssetController.dispose();
     super.dispose();
   }
 
@@ -56,9 +58,7 @@ class _AddUserScreenState extends State<AddUserScreen> {
         city.isEmpty ||
         about.isEmpty ||
         workHours.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Popunite sva obavezna polja.')),
       );
       return;
@@ -83,6 +83,7 @@ class _AddUserScreenState extends State<AddUserScreen> {
         city: city,
         about: about,
         workHours: workHours,
+        imageAsset: _imageAssetController.text,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -91,9 +92,8 @@ class _AddUserScreenState extends State<AddUserScreen> {
       Navigator.of(context).pop();
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(authErrorMessage(error))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(authErrorMessage(error))));
     } on FirebaseException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -186,6 +186,12 @@ class _AddUserScreenState extends State<AddUserScreen> {
                   icon: Icons.description_outlined,
                   controller: _aboutController,
                   maxLines: 3,
+                ),
+                AppTextField(
+                  label: 'Fotografija iz assets (opciono)',
+                  hint: 'assets/images/doctors/ime-fajla.jpg',
+                  icon: Icons.image_outlined,
+                  controller: _imageAssetController,
                 ),
                 const SizedBox(height: 8),
                 ElevatedButton(

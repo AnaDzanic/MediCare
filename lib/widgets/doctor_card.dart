@@ -20,7 +20,11 @@ class DoctorCard extends StatelessWidget {
         onTap: onTap,
         child: Row(
           children: [
-            AvatarCircle(name: doctor.name, size: 56),
+            AvatarCircle(
+              name: doctor.name,
+              size: 56,
+              imageAsset: doctor.imageAsset,
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -33,20 +37,23 @@ class DoctorCard extends StatelessWidget {
                     style: AppText.muted,
                   ),
                   const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.star_rounded,
-                        size: 16,
-                        color: Color(0xFFF5A623),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${doctor.ratingText} (${doctor.reviews})',
-                        style: AppText.muted,
-                      ),
-                    ],
-                  ),
+                  if (doctor.reviews == 0)
+                    Text('Još nema ocena', style: AppText.muted)
+                  else
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.star_rounded,
+                          size: 16,
+                          color: Color(0xFFF5A623),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${doctor.ratingText} (${doctor.reviews})',
+                          style: AppText.muted,
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),

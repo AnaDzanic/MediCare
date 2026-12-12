@@ -26,6 +26,29 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(patientUid)/careTeam/$(request.auth.uid));
     }
 
+    function validDoctorRatingSummaryUpdate(doctorUid) {
+      let ratingPath = /databases/$(database)/documents/doctors/$(doctorUid)/ratings/$(request.auth.uid);
+      let ratingAfter = getAfter(ratingPath).data;
+      let hasPreviousRating = exists(ratingPath);
+      let previousStars = hasPreviousRating ? get(ratingPath).data.stars : 0;
+      let previousReviews = resource.data.get('reviews', 0);
+      let previousSum = resource.data.get(
+        'ratingSum',
+        resource.data.get('rating', 0) * previousReviews
+      );
+      let nextReviews = previousReviews + (hasPreviousRating ? 0 : 1);
+      let nextSum = previousSum + ratingAfter.stars - previousStars;
+
+      return signedIn()
+        && hasRole('patient')
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['rating', 'ratingSum', 'reviews', 'updatedAt'])
+        && ratingAfter.patientUid == request.auth.uid
+        && request.resource.data.ratingSum == nextSum
+        && request.resource.data.reviews == nextReviews
+        && request.resource.data.rating == nextSum / nextReviews;
+    }
+
     match /users/{userId} {
       allow get: if signedIn()
         && (request.auth.uid == userId || isAdmin() || doctorHasPatientAccess(userId));
@@ -179,11 +202,25 @@ service cloud.firestore {
 
     match /doctors/{doctorUid} {
       allow get, list: if signedIn();
-      allow create, update: if isAdmin()
+      allow create: if isAdmin();
+      allow update: if isAdmin()
         || (signedIn()
           && request.auth.uid == doctorUid
           && isDoctor()
-          && request.resource.data.uid == doctorUid);
+          && request.resource.data.uid == doctorUid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly([
+              'imageAsset',
+              'specialty',
+              'clinic',
+              'city',
+              'about',
+              'years',
+              'workHours',
+              'availability',
+              'updatedAt'
+            ]))
+        || validDoctorRatingSummaryUpdate(doctorUid);
       allow delete: if isAdmin();
 
       match /bookedSlots/{slotId} {
@@ -235,6 +272,45 @@ service cloud.firestore {
             || getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId))
               .data.patientUid == request.auth.uid
             || doctorUid == request.auth.uid);
+      }
+
+      match /ratings/{patientUid} {
+        allow get, list: if signedIn();
+
+        allow create, update: if signedIn()
+          && hasRole('patient')
+          && request.auth.uid == patientUid
+          && request.resource.data.keys().hasOnly([
+            'patientUid',
+            'appointmentId',
+            'stars',
+            'ratedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'patientUid',
+            'appointmentId',
+            'stars',
+            'ratedAt'
+          ])
+          && request.resource.data.patientUid == patientUid
+          && request.resource.data.appointmentId is string
+          && request.resource.data.ratedAt is timestamp
+          && request.resource.data.stars is int
+          && request.resource.data.stars >= 1
+          && request.resource.data.stars <= 5
+          && exists(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+          && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+            .data.patientUid == request.auth.uid
+          && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+            .data.doctorUid == doctorUid
+          && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+            .data.status != 'Otkazano'
+          && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+            .data.scheduledAt is timestamp
+          && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+            .data.scheduledAt < request.time;
+
+        allow delete: if false;
       }
     }
 
